@@ -12,9 +12,9 @@ import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
 public final class CrackFallCommand implements TabExecutor {
-    private static final List<String> ADMIN_COMMANDS = List.of(
-            "create", "pos1", "pos2", "setspawn", "setlobby", "save", "reset", "start", "stop", "status", "list");
-    private static final List<String> PLAYER_COMMANDS = List.of("join", "leave");
+    private static final List<String> ADMIN_COMMANDS =
+            List.of("create", "pos1", "pos2", "setspawn", "setlobby", "save", "reset", "start", "stop", "status");
+    private static final List<String> PLAYER_COMMANDS = List.of("join", "leave", "spectate", "list");
     private final ArenaManager arenas;
     private final Game game;
     private final Messages messages;
@@ -33,16 +33,23 @@ public final class CrackFallCommand implements TabExecutor {
         }
 
         String sub = args[0].toLowerCase(Locale.ROOT);
-        if (sub.equals("join") || sub.equals("leave")) {
+        if (sub.equals("join") || sub.equals("leave") || sub.equals("spectate")) {
             if (!(sender instanceof Player player)) {
                 messages.send(sender, "command.only-players");
                 return true;
             }
-            if (sub.equals("join")) {
-                game.join(player, args.length >= 2 ? args[1] : null);
-            } else {
-                game.leave(player);
+            switch (sub) {
+                case "join" -> game.join(player, args.length >= 2 ? args[1] : null);
+                case "leave" -> game.leave(player);
+                case "spectate" -> game.spectate(player, args.length >= 2 ? args[1] : null);
+                default -> {
+                    // unreachable
+                }
             }
+            return true;
+        }
+        if (sub.equals("list")) {
+            game.listParticipants(sender);
             return true;
         }
 
@@ -53,7 +60,6 @@ public final class CrackFallCommand implements TabExecutor {
 
         switch (sub) {
             case "status" -> game.sendStatus(sender);
-            case "list" -> game.listParticipants(sender);
             case "stop" -> game.stopGame(sender);
             case "create", "pos1", "pos2", "setspawn", "setlobby", "save", "reset", "start" -> {
                 if (!(sender instanceof Player player)) {
@@ -120,6 +126,13 @@ public final class CrackFallCommand implements TabExecutor {
                         || args[0].equalsIgnoreCase("setspawn")
                         || args[0].equalsIgnoreCase("join"))) {
             return filter(new ArrayList<>(arenas.arenaNames()), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("spectate")) {
+            List<String> names = new ArrayList<>();
+            for (Player alive : game.onlineAlivePlayers()) {
+                names.add(alive.getName());
+            }
+            return filter(names, args[1]);
         }
         return List.of();
     }

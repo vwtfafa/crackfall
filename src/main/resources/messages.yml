@@ -31,7 +31,9 @@ game:
   time-up: "<gold>Time is up!</gold>"
   eliminated-reason: "<red><player> was eliminated (<reason>).</red>"
   eliminated: "<red><player> was eliminated.</red>"
-  spectating: "<gray>You are now spectating. Use /crackfall spectate [player] to watch the round.</gray>"
+  spectating: "<gray>You are now spectating. Use /crackfall spectate [player] to switch.</gray>"
+  spectating-alive: "<gray>You are now spectating - <alive> alive. Use /crackfall spectate [player] to switch.</gray>"
+  summary: "<gray>Placement: <placement> | Survival: <time> | Fate: <fate></gray>"
   winner: "<gold><player> wins the CrackFall round!</gold>"
   no-winner: "<yellow>No winner this round.</yellow>"
   round-finished: "<green>CrackFall round finished. Arena reset, welcome back!</green>"
@@ -44,6 +46,14 @@ game:
   no-round-running: "<yellow>No CrackFall round is currently running.</yellow>"
   elimination:
     fell: "fell below the arena"
+    died: "died"
+  fate:
+    winner: "won the round"
+    survived: "survived"
+    stopped: "round stopped"
+
+spectator:
+  compass: "<aqua>Spectate next player</aqua>"
 
 arena:
   exists: "<yellow>Arena '<name>' already exists. Use /crackfall setspawn <name> to move its spawn.</yellow>"

@@ -1,13 +1,19 @@
 package dev.vwtfafa.crackfall.game;
 
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.inventory.EquipmentSlot;
 
 public final class GameListener implements Listener {
     private final Game game;
@@ -50,5 +56,41 @@ public final class GameListener implements Listener {
             event.setRespawnLocation(location);
         }
         game.handleRespawn(player);
+    }
+
+    @EventHandler
+    public void onInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        if (!game.isSpectatorCompass(event.getItem())) {
+            return;
+        }
+        event.setCancelled(true);
+        game.cycleSpectate(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        if (!game.isSpectatorCompass(event.getMainHandItem()) && !game.isSpectatorCompass(event.getOffHandItem())) {
+            return;
+        }
+        event.setCancelled(true);
+        game.cycleSpectate(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onItemHeld(PlayerItemHeldEvent event) {
+        Player player = event.getPlayer();
+        if (player.getGameMode() != GameMode.SPECTATOR || event.getNewSlot() != 0) {
+            return;
+        }
+        if (game.isSpectatorCompass(player.getInventory().getItem(0))) {
+            event.setCancelled(true);
+            game.cycleSpectate(player);
+        }
     }
 }

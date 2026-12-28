@@ -7,6 +7,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -45,6 +46,10 @@ public final class Messages {
 
     public Component chat(String key, String... placeholders) {
         return Component.textOfChildren(get("prefix"), get(key, placeholders));
+    }
+
+    public String plain(String key, String... placeholders) {
+        return PlainTextComponentSerializer.plainText().serialize(get(key, placeholders));
     }
 
     public void send(CommandSender sender, String key, String... placeholders) {

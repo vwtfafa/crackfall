@@ -7,6 +7,7 @@ import dev.vwtfafa.crackfall.arena.ArenaManager;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,9 +15,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -25,6 +31,8 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jspecify.annotations.Nullable;
@@ -45,8 +53,13 @@ public final class Game {
     private final PowerUpManager powerUpManager;
     private final Set<UUID> participants = new LinkedHashSet<>();
     private final Set<UUID> alive = new LinkedHashSet<>();
+    private final Set<UUID> externalSpectators = new LinkedHashSet<>();
     private final Map<UUID, PlayerSession> sessions = new HashMap<>();
     private final Map<UUID, String> sessionNames = new HashMap<>();
+    private final Map<UUID, Integer> placements = new HashMap<>();
+    private final Map<UUID, String> eliminationReasons = new HashMap<>();
+    private final Map<UUID, Long> survivalTicks = new HashMap<>();
+    private final NamespacedKey compassKey;
     private State state = State.WAITING;
     private @Nullable Arena arena;
     private @Nullable BukkitTask countdownTask;
@@ -68,6 +81,7 @@ public final class Game {
         this.messages = messages;
         this.hunterSpawner = new HunterSpawner(plugin, this, settings);
         this.powerUpManager = new PowerUpManager(plugin, this, arenaManager, settings, messages);
+        this.compassKey = new NamespacedKey(plugin, "spectate_compass");
         loadSessions();
     }
 
@@ -263,6 +277,7 @@ public final class Game {
                 String.valueOf(participants.size()),
                 "required",
                 String.valueOf(settings.minPlayers()));
+        refreshTabNames();
 
         if (state == State.WAITING && participants.size() >= settings.minPlayers()) {
             startCountdown(false);
@@ -345,6 +360,9 @@ public final class Game {
         state = State.RUNNING;
         alive.clear();
         alive.addAll(participants);
+        placements.clear();
+        eliminationReasons.clear();
+        survivalTicks.clear();
         elapsedTicks = 0;
         currentKillHeight = arena.minY() - settings.killHeightOffset();
         debug("beginRound: arena=" + arena.name() + " alive=" + alive.size() + " killHeight=" + currentKillHeight
@@ -392,6 +410,7 @@ public final class Game {
             }
         }
         broadcast("game.floor-cracks");
+        refreshTabNames();
         gameTask = Bukkit.getScheduler().runTaskTimer(plugin, this::gameTick, 1L, 1L);
     }
 
@@ -458,7 +477,7 @@ public final class Game {
                 continue;
             }
             if (player.getLocation().getY() < currentKillHeight) {
-                eliminate(player, "fell below the arena");
+                eliminate(player, "game.elimination.fell");
                 if (state != State.RUNNING) {
                     return;
                 }
@@ -527,16 +546,157 @@ public final class Game {
         powerUpManager.tick(elapsedTicks, arena, alive);
     }
 
-    private void eliminate(Player player, String reason) {
+    private void eliminate(Player player, String reasonKey) {
         if (!alive.remove(player.getUniqueId())) {
             return;
         }
+        recordElimination(player, reasonKey);
+        String reason = messages.plain(reasonKey);
         broadcast("game.eliminated-reason", "player", player.getName(), "reason", reason);
         powerUpManager.clearEffects(player);
-        player.setGameMode(GameMode.SPECTATOR);
-        messages.send(player, "game.spectating");
+        refreshTabNames();
+        enterSpectator(player);
         if (alive.size() <= 1) {
             finishRound();
+        }
+    }
+
+    private void recordElimination(Player player, String reasonKey) {
+        UUID uuid = player.getUniqueId();
+        eliminationReasons.put(uuid, reasonKey);
+        survivalTicks.put(uuid, elapsedTicks);
+        placements.put(uuid, alive.size() + 1);
+    }
+
+    private void enterSpectator(Player player) {
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            player.setGameMode(GameMode.SPECTATOR);
+        }
+        giveSpectatorCompass(player);
+        Player target = findSpectatorTarget(player, null);
+        if (target != null) {
+            viewSpectatorTarget(player, target);
+        }
+        messages.send(player, "game.spectating-alive", "alive", String.valueOf(alive.size()));
+    }
+
+    private void giveSpectatorCompass(Player player) {
+        ItemStack compass = new ItemStack(Material.COMPASS);
+        ItemMeta meta = compass.getItemMeta();
+        meta.displayName(messages.get("spectator.compass").decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(compassKey, PersistentDataType.STRING, "1");
+        compass.setItemMeta(meta);
+        player.getInventory().setItem(0, compass);
+    }
+
+    public boolean isSpectatorCompass(@Nullable ItemStack item) {
+        if (item == null || item.getType() != Material.COMPASS || !item.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = item.getItemMeta();
+        return meta != null && meta.getPersistentDataContainer().has(compassKey, PersistentDataType.STRING);
+    }
+
+    private void viewSpectatorTarget(Player viewer, Player target) {
+        try {
+            viewer.setSpectatorTarget(target);
+        } catch (IllegalArgumentException exception) {
+            viewer.teleport(target.getLocation());
+        }
+    }
+
+    private @Nullable Player findSpectatorTarget(Player viewer, @Nullable String name) {
+        List<Player> alivePlayers = onlineAlivePlayers();
+        if (alivePlayers.isEmpty()) {
+            return null;
+        }
+        if (name != null) {
+            for (Player player : alivePlayers) {
+                if (player.getName().equalsIgnoreCase(name)) {
+                    return player;
+                }
+            }
+            return null;
+        }
+        if (viewer.getSpectatorTarget() instanceof Player current && alivePlayers.contains(current)) {
+            int index = alivePlayers.indexOf(current);
+            return alivePlayers.get((index + 1) % alivePlayers.size());
+        }
+        Player nearest = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Player player : alivePlayers) {
+            if (!player.getWorld().equals(viewer.getWorld())) {
+                continue;
+            }
+            double distance = player.getLocation().distanceSquared(viewer.getLocation());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                nearest = player;
+            }
+        }
+        return nearest != null ? nearest : alivePlayers.get(0);
+    }
+
+    public void spectate(Player viewer, @Nullable String targetName) {
+        if (state != State.RUNNING) {
+            messages.send(viewer, "command.spectate-unavailable");
+            return;
+        }
+        if (alive.contains(viewer.getUniqueId())) {
+            messages.send(viewer, "command.spectate-self");
+            return;
+        }
+        if (!participants.contains(viewer.getUniqueId()) && externalSpectators.add(viewer.getUniqueId())) {
+            sessions.put(viewer.getUniqueId(), PlayerSession.capture(viewer));
+            sessionNames.put(viewer.getUniqueId(), viewer.getName());
+            saveSessions();
+        }
+        if (viewer.getGameMode() != GameMode.SPECTATOR) {
+            viewer.setGameMode(GameMode.SPECTATOR);
+        }
+        giveSpectatorCompass(viewer);
+        Player target = findSpectatorTarget(viewer, targetName);
+        if (target == null) {
+            messages.send(viewer, "command.spectate-no-target");
+            return;
+        }
+        viewSpectatorTarget(viewer, target);
+        messages.send(viewer, "command.spectate-switched", "player", target.getName());
+        refreshTabNames();
+    }
+
+    public void cycleSpectate(Player viewer) {
+        if (state != State.RUNNING || alive.contains(viewer.getUniqueId())) {
+            return;
+        }
+        Player target = findSpectatorTarget(viewer, null);
+        if (target == null) {
+            messages.send(viewer, "command.spectate-no-target");
+            return;
+        }
+        viewSpectatorTarget(viewer, target);
+        messages.send(viewer, "command.spectate-switched", "player", target.getName());
+    }
+
+    private void refreshTabNames() {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) {
+                continue;
+            }
+            NamedTextColor color;
+            if (state == State.RUNNING) {
+                color = alive.contains(uuid) ? NamedTextColor.GREEN : NamedTextColor.GRAY;
+            } else {
+                color = NamedTextColor.AQUA;
+            }
+            player.playerListName(Component.text(player.getName(), color));
+        }
+        for (UUID uuid : externalSpectators) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                player.playerListName(Component.text(player.getName(), NamedTextColor.DARK_GRAY));
+            }
         }
     }
 
@@ -551,8 +711,8 @@ public final class Game {
         hunterSpawner.removeAll();
         powerUpManager.stop();
 
-        String winner = forcedWinner;
-        if (winner == null && alive.size() == 1) {
+        String winner = stopRequested ? null : forcedWinner;
+        if (winner == null && !stopRequested && alive.size() == 1) {
             Player player = Bukkit.getPlayer(alive.iterator().next());
             if (player != null) {
                 winner = player.getName();
@@ -565,6 +725,11 @@ public final class Game {
         } else {
             broadcast("game.no-winner");
         }
+        if (!stopRequested) {
+            recordRoundEnd(winner);
+        }
+        sendRoundSummaries(stopRequested);
+        refreshTabNames();
         for (UUID uuid : participants) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline() && player.getGameMode() != GameMode.SPECTATOR) {
@@ -583,6 +748,66 @@ public final class Game {
         }
     }
 
+    private void recordRoundEnd(@Nullable String winner) {
+        List<Player> remaining = onlineAlivePlayers();
+        remaining.sort(Comparator.comparingDouble(
+                (Player player) -> -player.getLocation().getY()));
+        Player winnerPlayer = null;
+        if (winner != null) {
+            for (Player player : remaining) {
+                if (player.getName().equals(winner)) {
+                    winnerPlayer = player;
+                    break;
+                }
+            }
+            if (winnerPlayer != null) {
+                remaining.remove(winnerPlayer);
+                remaining.add(0, winnerPlayer);
+                placements.put(winnerPlayer.getUniqueId(), 1);
+                survivalTicks.put(winnerPlayer.getUniqueId(), elapsedTicks);
+                eliminationReasons.put(winnerPlayer.getUniqueId(), "game.fate.winner");
+            }
+        }
+        int placement = 2;
+        for (Player player : remaining) {
+            if (placements.containsKey(player.getUniqueId())) {
+                continue;
+            }
+            placements.put(player.getUniqueId(), placement++);
+            survivalTicks.putIfAbsent(player.getUniqueId(), elapsedTicks);
+            eliminationReasons.putIfAbsent(player.getUniqueId(), "game.fate.survived");
+        }
+    }
+
+    private void sendRoundSummaries(boolean stopped) {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            Integer placement = placements.get(uuid);
+            String time = formatDuration(survivalTicks.getOrDefault(uuid, elapsedTicks) / 20L);
+            String reasonKey = eliminationReasons.get(uuid);
+            String fate;
+            if (stopped) {
+                fate = messages.plain("game.fate.stopped");
+            } else if (reasonKey != null) {
+                fate = messages.plain(reasonKey);
+            } else {
+                fate = messages.plain("game.fate.survived");
+            }
+            messages.send(
+                    player,
+                    "game.summary",
+                    "placement",
+                    placement == null ? "-" : String.valueOf(placement),
+                    "time",
+                    time,
+                    "fate",
+                    fate);
+        }
+    }
+
     private void completeReset() {
         debug("completeReset: restoring " + participants.size() + " participant(s)");
         state = State.WAITING;
@@ -594,6 +819,10 @@ public final class Game {
         hunterSpawner.removeAll();
         powerUpManager.stop();
         restoreParticipants(true);
+        restoreExternalSpectators();
+        placements.clear();
+        eliminationReasons.clear();
+        survivalTicks.clear();
     }
 
     private void restoreParticipants(boolean notifyRoundFinished) {
@@ -604,9 +833,25 @@ public final class Game {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && session != null) {
                 session.restore(player);
+                player.playerListName(null);
                 if (notifyRoundFinished) {
                     messages.send(player, "game.round-finished");
                 }
+            }
+        }
+        saveSessions();
+    }
+
+    private void restoreExternalSpectators() {
+        for (UUID uuid : new ArrayList<>(externalSpectators)) {
+            externalSpectators.remove(uuid);
+            PlayerSession session = sessions.remove(uuid);
+            sessionNames.remove(uuid);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && session != null) {
+                session.restore(player);
+                player.playerListName(null);
+                messages.send(player, "game.round-finished");
             }
         }
         saveSessions();
@@ -624,9 +869,11 @@ public final class Game {
         sessionNames.remove(uuid);
         if (session != null) {
             session.restore(player);
+            player.playerListName(null);
             messages.send(player, "game.left");
         }
         saveSessions();
+        refreshTabNames();
 
         if (state == State.COUNTDOWN && !forcedStart && participants.size() < settings.minPlayers()) {
             cancelCountdown();
@@ -654,11 +901,13 @@ public final class Game {
         if (participants.contains(uuid)) {
             leave(player);
         } else if (sessions.containsKey(uuid)) {
+            externalSpectators.remove(uuid);
             PlayerSession session = sessions.remove(uuid);
             sessionNames.remove(uuid);
             if (session != null) {
                 session.restore(player);
             }
+            player.playerListName(null);
             saveSessions();
         }
     }
@@ -667,7 +916,9 @@ public final class Game {
         UUID uuid = player.getUniqueId();
         PlayerSession session = sessions.get(uuid);
         if (session != null && !participants.contains(uuid)) {
+            externalSpectators.remove(uuid);
             session.restore(player);
+            player.playerListName(null);
             sessions.remove(uuid);
             sessionNames.remove(uuid);
             saveSessions();
@@ -680,8 +931,10 @@ public final class Game {
             return;
         }
         if (alive.remove(player.getUniqueId())) {
+            recordElimination(player, "game.elimination.died");
             powerUpManager.clearEffects(player);
             broadcast("game.eliminated", "player", player.getName());
+            refreshTabNames();
             if (alive.size() <= 1) {
                 finishRound();
             }
@@ -693,8 +946,8 @@ public final class Game {
             return;
         }
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (participants.contains(player.getUniqueId()) && player.isOnline()) {
-                player.setGameMode(GameMode.SPECTATOR);
+            if (participants.contains(player.getUniqueId()) && player.isOnline() && state == State.RUNNING) {
+                enterSpectator(player);
             }
         });
     }
@@ -712,6 +965,16 @@ public final class Game {
         cancelGameTask();
         hunterSpawner.removeAll();
         powerUpManager.stop();
+        for (UUID uuid : new ArrayList<>(externalSpectators)) {
+            externalSpectators.remove(uuid);
+            PlayerSession session = sessions.remove(uuid);
+            sessionNames.remove(uuid);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline() && session != null) {
+                session.restore(player);
+                player.playerListName(null);
+            }
+        }
         for (UUID uuid : new ArrayList<>(participants)) {
             ParticipantRestore restore = new ParticipantRestore(uuid);
             restore.apply();
@@ -736,6 +999,7 @@ public final class Game {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline() && session != null) {
                 session.restore(player);
+                player.playerListName(null);
             }
         }
     }
