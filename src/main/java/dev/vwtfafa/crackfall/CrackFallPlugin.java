@@ -24,6 +24,7 @@ public final class CrackFallPlugin extends JavaPlugin {
         arenaManager = new ArenaManager(this, arenaResetter);
         arenaManager.load();
         game = new Game(this, arenaManager, settings);
+        game.hunterSpawner().removeOrphans();
 
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
         getServer().getPluginManager().registerEvents(new CombatListener(this, game, settings), this);

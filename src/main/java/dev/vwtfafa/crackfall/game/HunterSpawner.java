@@ -25,6 +25,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityTargetEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
@@ -203,6 +204,40 @@ public final class HunterSpawner implements Listener {
         }
         hunters.clear();
         pendingRespawns.clear();
+        removeOrphans();
+    }
+
+    /**
+     * Removes hunters left behind by a crash or server restart. Active hunters are
+     * tracked in {@link #hunters}; every other entity carrying the hunter tag is an orphan.
+     */
+    public void removeOrphans() {
+        int removed = 0;
+        for (World world : Bukkit.getWorlds()) {
+            for (Entity entity : world.getEntities()) {
+                if (isOrphan(entity)) {
+                    entity.remove();
+                    removed++;
+                }
+            }
+        }
+        if (removed > 0) {
+            plugin.getLogger().info("Removed " + removed + " orphaned CrackFall hunter(s)");
+        }
+    }
+
+    private boolean isOrphan(Entity entity) {
+        return entity.getPersistentDataContainer().has(hunterKey, PersistentDataType.STRING)
+                && !hunters.contains(entity.getUniqueId());
+    }
+
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        for (Entity entity : event.getEntities()) {
+            if (isOrphan(entity)) {
+                entity.remove();
+            }
+        }
     }
 
     public boolean isHunter(Entity entity) {
