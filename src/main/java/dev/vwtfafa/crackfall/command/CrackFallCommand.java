@@ -1,5 +1,6 @@
 package dev.vwtfafa.crackfall.command;
 
+import dev.vwtfafa.crackfall.Messages;
 import dev.vwtfafa.crackfall.arena.ArenaManager;
 import dev.vwtfafa.crackfall.game.Game;
 import java.util.ArrayList;
@@ -15,16 +16,18 @@ public final class CrackFallCommand implements TabExecutor {
     private static final List<String> PLAYER_COMMANDS = List.of("join", "leave");
     private final ArenaManager arenas;
     private final Game game;
+    private final Messages messages;
 
-    public CrackFallCommand(ArenaManager arenas, Game game) {
+    public CrackFallCommand(ArenaManager arenas, Game game, Messages messages) {
         this.arenas = arenas;
         this.game = game;
+        this.messages = messages;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use CrackFall commands.");
+            messages.send(sender, "command.only-players");
             return true;
         }
         if (args.length == 0) {
@@ -43,14 +46,14 @@ public final class CrackFallCommand implements TabExecutor {
         }
 
         if (!player.hasPermission("crackfall.admin")) {
-            player.sendMessage("You need crackfall.admin.");
+            messages.send(player, "command.need-admin");
             return true;
         }
 
         switch (sub) {
             case "create" -> {
                 if (args.length != 2) {
-                    player.sendMessage("Usage: /crackfall create <name>");
+                    messages.send(player, "command.create-usage");
                 } else {
                     arenas.create(player, args[1]);
                 }
@@ -62,12 +65,12 @@ public final class CrackFallCommand implements TabExecutor {
             case "save" -> arenas.saveArena(player);
             case "reset" -> {
                 if (args.length != 2) {
-                    player.sendMessage("Usage: /crackfall reset <name>");
+                    messages.send(player, "command.reset-usage");
                 } else {
                     try {
-                        arenas.reset(args[1], () -> player.sendMessage("Arena '" + args[1] + "' reset complete."));
+                        arenas.reset(args[1], () -> messages.send(player, "command.reset-complete", "name", args[1]));
                     } catch (IllegalArgumentException exception) {
-                        player.sendMessage(exception.getMessage());
+                        messages.send(player, "arena.unknown", "name", args[1]);
                     }
                 }
             }
@@ -79,9 +82,9 @@ public final class CrackFallCommand implements TabExecutor {
 
     private void sendUsage(Player player) {
         if (player.hasPermission("crackfall.admin")) {
-            player.sendMessage("Usage: /crackfall create|pos1|pos2|setspawn|setlobby|save|reset|start|join|leave");
+            messages.send(player, "command.usage.admin");
         } else {
-            player.sendMessage("Usage: /crackfall join [arena] | /crackfall leave");
+            messages.send(player, "command.usage.player");
         }
     }
 

@@ -1,0 +1,80 @@
+# CrackFall messages
+# Formatting uses MiniMessage: https://docs.advntr.dev/minimessage/format.html
+# Placeholders such as <player> or <seconds> are replaced automatically.
+# Reload by restarting the server or the plugin.
+
+prefix: "<aqua><bold>[CrackFall]</bold></aqua> "
+
+game:
+  reset-in-progress: "<yellow>The arena is resetting, please try again in a moment.</yellow>"
+  round-running: "<yellow>A CrackFall round is already running. Please wait for the next round.</yellow>"
+  already-joined: "<yellow>You are already in the CrackFall game.</yellow>"
+  unknown-arena: "<red>Unknown arena '<arena>'.</red>"
+  no-arenas: "<red>No CrackFall arenas are configured yet.</red>"
+  choose-arena: "<yellow>Please choose an arena: /crackfall join <arena></yellow>"
+  arena-world-unloaded: "<red>Arena '<arena>' is in a world that is not loaded.</red>"
+  other-arena-active: "<yellow>The current game is running on arena '<arena>'.</yellow>"
+  joined: "<green><player></green> joined CrackFall on <aqua><arena></aqua> (<count>/<required> required)."
+  countdown-running: "<yellow>The countdown is already running.</yellow>"
+  no-players-joined: "<yellow>No players have joined a CrackFall game yet.</yellow>"
+  countdown-started: "<green>Round starts in <seconds> seconds!</green>"
+  countdown-cancelled: "<yellow>Countdown cancelled: not enough players.</yellow>"
+  countdown-tick: "<gray>Starting in <seconds>...</gray>"
+  round-start: "<aqua><bold>CrackFall started!</bold></aqua>"
+  loadout: "<white>You have <amount> <item>. Last player standing wins!</white>"
+  hunters-arrive-soon: "<red><hunters> hunters arrive in <seconds> seconds.</red>"
+  baby-hunters-arrive-soon: "<red>Baby hunters arrive <seconds> seconds after the round starts.</red>"
+  hunters-arrived: "<red><hunter> hunters have entered the arena!</red>"
+  baby-hunters-arrived: "<red>Baby <hunter> hunters have entered the arena!</red>"
+  floor-cracks: "<aqua>The floor cracks under your feet. Good luck!</aqua>"
+  kill-height-rising: "<red>The kill height is rising! Stay above Y=<y>.</red>"
+  time-up: "<gold>Time is up!</gold>"
+  eliminated-reason: "<red><player> was eliminated (<reason>).</red>"
+  eliminated: "<red><player> was eliminated.</red>"
+  spectating: "<gray>You are now spectating. Use /crackfall spectate [player] to watch the round.</gray>"
+  winner: "<gold><player> wins the CrackFall round!</gold>"
+  no-winner: "<yellow>No winner this round.</yellow>"
+  round-finished: "<green>CrackFall round finished. Arena reset, welcome back!</green>"
+  not-in-game: "<yellow>You are not in a CrackFall game.</yellow>"
+  left: "<yellow>You left CrackFall.</yellow>"
+  left-round: "<yellow><player> left the round.</yellow>"
+  session-restored: "<green>Your saved CrackFall session was restored.</green>"
+  round-stopped: "<yellow>The round was stopped by an admin.</yellow>"
+  elimination:
+    fell: "fell below the arena"
+
+arena:
+  exists: "<yellow>Arena '<name>' already exists. Use /crackfall setspawn <name> to move its spawn.</yellow>"
+  created: "<green>Arena '<name>' created for selection. Use /crackfall pos1, pos2 and optionally setspawn, then save.</green>"
+  position-set: "<green>Position <position> set to <x>, <y>, <z>.</green>"
+  create-first: "<yellow>Run /crackfall create <name> first.</yellow>"
+  setspawn-usage: "<yellow>Usage: /crackfall setspawn <arena></yellow>"
+  spawn-set-pending: "<green>Spawn for arena '<name>' set.</green>"
+  unknown: "<red>Unknown arena '<name>'.</red>"
+  spawn-moved: "<green>Spawn for arena '<name>' moved.</green>"
+  lobby-set: "<green>CrackFall lobby set to <x>, <y>, <z>.</green>"
+  need-selection: "<red>You need to create an arena and set both positions.</red>"
+  same-world: "<red>Both positions must be in the same world.</red>"
+  too-large: "<red>Arena is too large: <volume> blocks (maximum <maximum>).</red>"
+  saved: "<green>Saved arena '<name>' with <blocks> blocks.</green>"
+
+powerup:
+  item:
+    extra-ice-balls: "<aqua>Extra Ice Balls</aqua>"
+    standhaft: "<gold>Standhaft</gold>"
+    light-feet: "<aqua>Light Feet</aqua>"
+  extra-ice-balls: "<green>Power-up: +<amount> <item>!</green>"
+  standhaft: "<green>Power-up: Standhaft for <seconds> seconds!</green>"
+  light-feet: "<green>Power-up: Light Feet for <seconds> seconds!</green>"
+  actionbar:
+    light-feet: "<aqua>Light Feet: <seconds>s</aqua>"
+
+command:
+  only-players: "<red>Only players can use this command.</red>"
+  need-admin: "<red>You need crackfall.admin.</red>"
+  usage:
+    player: "<yellow>Usage: /crackfall join [arena] | /crackfall leave | /crackfall spectate [player]</yellow>"
+    admin: "<yellow>Usage: /crackfall create|pos1|pos2|setspawn|setlobby|save|reset|start|stop|status|list|spectate|stats|top|join|leave</yellow>"
+  create-usage: "<yellow>Usage: /crackfall create <name></yellow>"
+  reset-usage: "<yellow>Usage: /crackfall reset <name></yellow>"
+  reset-complete: "<green>Arena '<name>' reset complete.</green>"

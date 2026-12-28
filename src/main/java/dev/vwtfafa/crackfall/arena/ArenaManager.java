@@ -1,5 +1,6 @@
 package dev.vwtfafa.crackfall.arena;
 
+import dev.vwtfafa.crackfall.Messages;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collection;
@@ -19,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 public final class ArenaManager {
     private final Plugin plugin;
     private final ArenaResetter resetter;
+    private final Messages messages;
     private final Map<String, Arena> arenas = new HashMap<>();
     private final Map<String, Map<String, String>> snapshots = new HashMap<>();
     private final Map<UUID, Location> firstPositions = new HashMap<>();
@@ -27,29 +29,28 @@ public final class ArenaManager {
     private final Map<UUID, String> pendingNames = new HashMap<>();
     private @Nullable Location lobby;
 
-    public ArenaManager(Plugin plugin, ArenaResetter resetter) {
+    public ArenaManager(Plugin plugin, ArenaResetter resetter, Messages messages) {
         this.plugin = plugin;
         this.resetter = resetter;
+        this.messages = messages;
     }
 
     public void create(Player player, String name) {
         if (arenas.containsKey(name)) {
-            player.sendMessage(
-                    "Arena '" + name + "' already exists. Use /crackfall setspawn " + name + " to move its spawn.");
+            messages.send(player, "arena.exists", "name", name);
             return;
         }
         pendingNames.put(player.getUniqueId(), name);
         firstPositions.remove(player.getUniqueId());
         secondPositions.remove(player.getUniqueId());
         pendingSpawns.remove(player.getUniqueId());
-        player.sendMessage("Arena '" + name
-                + "' created for selection. Use /crackfall pos1, pos2 and optionally setspawn, then save.");
+        messages.send(player, "arena.created", "name", name);
     }
 
     public void setPosition(Player player, int position) {
         String name = pendingNames.get(player.getUniqueId());
         if (name == null) {
-            player.sendMessage("Run /crackfall create <name> first.");
+            messages.send(player, "arena.create-first");
             return;
         }
 
@@ -59,8 +60,17 @@ public final class ArenaManager {
         } else {
             secondPositions.put(player.getUniqueId(), location.clone());
         }
-        player.sendMessage("Position " + position + " set to " + location.getBlockX() + ", " + location.getBlockY()
-                + ", " + location.getBlockZ());
+        messages.send(
+                player,
+                "arena.position-set",
+                "position",
+                String.valueOf(position),
+                "x",
+                String.valueOf(location.getBlockX()),
+                "y",
+                String.valueOf(location.getBlockY()),
+                "z",
+                String.valueOf(location.getBlockZ()));
     }
 
     public void setSpawn(Player player, @Nullable String arenaName) {
@@ -68,29 +78,36 @@ public final class ArenaManager {
         if (arenaName == null) {
             String pending = pendingNames.get(player.getUniqueId());
             if (pending == null) {
-                player.sendMessage("Usage: /crackfall setspawn <arena>");
+                messages.send(player, "arena.setspawn-usage");
                 return;
             }
             pendingSpawns.put(player.getUniqueId(), location);
-            player.sendMessage("Spawn for arena '" + pending + "' set.");
+            messages.send(player, "arena.spawn-set-pending", "name", pending);
             return;
         }
 
         Arena arena = arenas.get(arenaName);
         if (arena == null) {
-            player.sendMessage("Unknown arena '" + arenaName + "'.");
+            messages.send(player, "arena.unknown", "name", arenaName);
             return;
         }
         arenas.put(arenaName, arena.withSpawn(location));
         save();
-        player.sendMessage("Spawn for arena '" + arenaName + "' moved.");
+        messages.send(player, "arena.spawn-moved", "name", arenaName);
     }
 
     public void setLobby(Player player) {
         lobby = player.getLocation().clone();
         save();
-        player.sendMessage(
-                "CrackFall lobby set to " + lobby.getBlockX() + ", " + lobby.getBlockY() + ", " + lobby.getBlockZ());
+        messages.send(
+                player,
+                "arena.lobby-set",
+                "x",
+                String.valueOf(lobby.getBlockX()),
+                "y",
+                String.valueOf(lobby.getBlockY()),
+                "z",
+                String.valueOf(lobby.getBlockZ()));
     }
 
     public @Nullable Location getLobby() {
@@ -103,13 +120,13 @@ public final class ArenaManager {
         Location first = firstPositions.get(id);
         Location second = secondPositions.get(id);
         if (name == null || first == null || second == null) {
-            player.sendMessage("You need to create an arena and set both positions.");
+            messages.send(player, "arena.need-selection");
             return false;
         }
         if (first.getWorld() == null
                 || second.getWorld() == null
                 || !first.getWorld().equals(second.getWorld())) {
-            player.sendMessage("Both positions must be in the same world.");
+            messages.send(player, "arena.same-world");
             return false;
         }
 
@@ -123,7 +140,13 @@ public final class ArenaManager {
         long volume = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
         int maximumBlocks = plugin.getConfig().getInt("maximum-arena-blocks", 1_000_000);
         if (volume > maximumBlocks) {
-            player.sendMessage("Arena is too large: " + volume + " blocks (maximum " + maximumBlocks + ").");
+            messages.send(
+                    player,
+                    "arena.too-large",
+                    "volume",
+                    String.valueOf(volume),
+                    "maximum",
+                    String.valueOf(maximumBlocks));
             return false;
         }
 
@@ -151,7 +174,7 @@ public final class ArenaManager {
         secondPositions.remove(id);
         pendingSpawns.remove(id);
         save();
-        player.sendMessage("Saved arena '" + name + "' with " + snapshot.size() + " blocks.");
+        messages.send(player, "arena.saved", "name", name, "blocks", String.valueOf(snapshot.size()));
         return true;
     }
 

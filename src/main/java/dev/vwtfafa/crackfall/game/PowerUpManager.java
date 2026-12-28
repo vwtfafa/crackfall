@@ -1,6 +1,7 @@
 package dev.vwtfafa.crackfall.game;
 
 import dev.vwtfafa.crackfall.GameSettings;
+import dev.vwtfafa.crackfall.Messages;
 import dev.vwtfafa.crackfall.arena.Arena;
 import dev.vwtfafa.crackfall.arena.ArenaManager;
 import java.util.ArrayList;
@@ -11,7 +12,6 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -45,6 +45,7 @@ public final class PowerUpManager implements Listener {
     private final Game game;
     private final ArenaManager arenas;
     private final GameSettings settings;
+    private final Messages messages;
     private final Random random = new Random();
     private final NamespacedKey powerUpKey;
     private final NamespacedKey standhaftKey;
@@ -53,11 +54,12 @@ public final class PowerUpManager implements Listener {
     private final Map<UUID, Long> standhaftUntil = new HashMap<>();
     private long nextSpawnTick;
 
-    public PowerUpManager(Plugin plugin, Game game, ArenaManager arenas, GameSettings settings) {
+    public PowerUpManager(Plugin plugin, Game game, ArenaManager arenas, GameSettings settings, Messages messages) {
         this.plugin = plugin;
         this.game = game;
         this.arenas = arenas;
         this.settings = settings;
+        this.messages = messages;
         this.powerUpKey = new NamespacedKey(plugin, "powerup");
         this.standhaftKey = new NamespacedKey(plugin, "standhaft");
     }
@@ -178,7 +180,8 @@ public final class PowerUpManager implements Listener {
                 continue;
             }
             double remainingSeconds = Math.ceil(remainingMillis / 100.0) / 10.0;
-            player.sendActionBar(Component.text("Light Feet: " + remainingSeconds + "s", NamedTextColor.AQUA));
+            player.sendActionBar(
+                    messages.get("powerup.actionbar.light-feet", "seconds", String.valueOf(remainingSeconds)));
         }
     }
 
@@ -225,17 +228,16 @@ public final class PowerUpManager implements Listener {
         };
         ItemMeta meta = stack.getItemMeta();
         meta.getPersistentDataContainer().set(powerUpKey, PersistentDataType.STRING, type.name());
-        meta.displayName(net.kyori.adventure.text.Component.text(powerUpName(type))
-                .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        meta.displayName(powerUpName(type).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
         stack.setItemMeta(meta);
         return stack;
     }
 
-    private String powerUpName(Type type) {
+    private Component powerUpName(Type type) {
         return switch (type) {
-            case EXTRA_ICE_BALLS -> "Extra Ice Balls";
-            case STANDHAFT -> "Standhaft";
-            case LIGHT_FEET -> "Light Feet";
+            case EXTRA_ICE_BALLS -> messages.get("powerup.item.extra-ice-balls");
+            case STANDHAFT -> messages.get("powerup.item.standhaft");
+            case LIGHT_FEET -> messages.get("powerup.item.light-feet");
         };
     }
 
@@ -273,7 +275,13 @@ public final class PowerUpManager implements Listener {
                 for (ItemStack item : leftover.values()) {
                     player.getWorld().dropItemNaturally(player.getLocation(), item);
                 }
-                player.sendMessage("Power-up: +" + settings.extraIceBalls() + " Ice Balls!");
+                messages.send(
+                        player,
+                        "powerup.extra-ice-balls",
+                        "amount",
+                        String.valueOf(settings.extraIceBalls()),
+                        "item",
+                        settings.projectileMaterial().name().toLowerCase().replace('_', ' '));
             }
             case STANDHAFT -> {
                 org.bukkit.attribute.AttributeInstance resistance =
@@ -288,12 +296,13 @@ public final class PowerUpManager implements Listener {
                 standhaftUntil.put(
                         player.getUniqueId(),
                         System.currentTimeMillis() + settings.knockbackResistanceSeconds() * 1000L);
-                player.sendMessage("Power-up: Standhaft for " + settings.knockbackResistanceSeconds() + " seconds!");
+                messages.send(
+                        player, "powerup.standhaft", "seconds", String.valueOf(settings.knockbackResistanceSeconds()));
             }
             case LIGHT_FEET -> {
                 lightFeetUntil.put(
                         player.getUniqueId(), System.currentTimeMillis() + settings.lightFeetSeconds() * 1000L);
-                player.sendMessage("Power-up: Light Feet for " + settings.lightFeetSeconds() + " seconds!");
+                messages.send(player, "powerup.light-feet", "seconds", String.valueOf(settings.lightFeetSeconds()));
             }
         }
     }

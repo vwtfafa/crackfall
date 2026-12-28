@@ -1,6 +1,7 @@
 package dev.vwtfafa.crackfall.game;
 
 import dev.vwtfafa.crackfall.GameSettings;
+import dev.vwtfafa.crackfall.Messages;
 import dev.vwtfafa.crackfall.arena.Arena;
 import dev.vwtfafa.crackfall.arena.ArenaManager;
 import java.io.File;
@@ -37,6 +38,7 @@ public final class Game {
     private final Plugin plugin;
     private final ArenaManager arenaManager;
     private final GameSettings settings;
+    private final Messages messages;
     private final HunterSpawner hunterSpawner;
     private final PowerUpManager powerUpManager;
     private final Set<UUID> participants = new LinkedHashSet<>();
@@ -56,12 +58,13 @@ public final class Game {
     private boolean babyHuntersSpawned;
     private @Nullable String forcedWinner;
 
-    public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings) {
+    public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings, Messages messages) {
         this.plugin = plugin;
         this.arenaManager = arenaManager;
         this.settings = settings;
+        this.messages = messages;
         this.hunterSpawner = new HunterSpawner(plugin, this, settings);
-        this.powerUpManager = new PowerUpManager(plugin, this, arenaManager, settings);
+        this.powerUpManager = new PowerUpManager(plugin, this, arenaManager, settings, messages);
         loadSessions();
     }
 
@@ -106,15 +109,15 @@ public final class Game {
 
     public void join(Player player, @Nullable String arenaName) {
         if (state == State.RESETTING) {
-            player.sendMessage("The arena is resetting, please try again in a moment.");
+            messages.send(player, "game.reset-in-progress");
             return;
         }
         if (state == State.RUNNING) {
-            player.sendMessage("A CrackFall round is already running. Please wait for the next round.");
+            messages.send(player, "game.round-running");
             return;
         }
         if (participants.contains(player.getUniqueId())) {
-            player.sendMessage("You are already in the CrackFall game.");
+            messages.send(player, "game.already-joined");
             return;
         }
 
@@ -128,21 +131,21 @@ public final class Game {
             }
             if (selected == null) {
                 if (arenaName != null) {
-                    player.sendMessage("Unknown arena '" + arenaName + "'.");
+                    messages.send(player, "game.unknown-arena", "arena", arenaName);
                 } else if (arenaManager.arenaNames().isEmpty()) {
-                    player.sendMessage("No CrackFall arenas are configured yet.");
+                    messages.send(player, "game.no-arenas");
                 } else {
-                    player.sendMessage("Please choose an arena: /crackfall join <arena>");
+                    messages.send(player, "game.choose-arena");
                 }
                 return;
             }
             if (Bukkit.getWorld(selected.worldName()) == null) {
-                player.sendMessage("Arena '" + selected.name() + "' is in a world that is not loaded.");
+                messages.send(player, "game.arena-world-unloaded", "arena", selected.name());
                 return;
             }
             arena = selected;
         } else if (arenaName != null && !arena.name().equalsIgnoreCase(arenaName)) {
-            player.sendMessage("The current game is running on arena '" + arena.name() + "'.");
+            messages.send(player, "game.other-arena-active", "arena", arena.name());
             return;
         }
 
@@ -160,8 +163,16 @@ public final class Game {
         if (waitingSpot != null) {
             resetPlayerForGame(player, waitingSpot);
         }
-        broadcast(player.getName() + " joined CrackFall (" + participants.size() + "/" + settings.minPlayers()
-                + " required).");
+        broadcast(
+                "game.joined",
+                "player",
+                player.getName(),
+                "arena",
+                arena.name(),
+                "count",
+                String.valueOf(participants.size()),
+                "required",
+                String.valueOf(settings.minPlayers()));
 
         if (state == State.WAITING && participants.size() >= settings.minPlayers()) {
             startCountdown(false);
@@ -170,15 +181,15 @@ public final class Game {
 
     public void requestStart(Player sender) {
         if (state == State.RUNNING || state == State.RESETTING) {
-            sender.sendMessage("A CrackFall round is already in progress.");
+            messages.send(sender, "game.round-running");
             return;
         }
         if (state == State.COUNTDOWN) {
-            sender.sendMessage("The countdown is already running.");
+            messages.send(sender, "game.countdown-running");
             return;
         }
         if (arena == null || participants.isEmpty()) {
-            sender.sendMessage("No players have joined a CrackFall game yet.");
+            messages.send(sender, "game.no-players-joined");
             return;
         }
         startCountdown(true);
@@ -190,7 +201,7 @@ public final class Game {
         countdownSecondsLeft = settings.countdownSeconds();
         debug("countdown started: force=" + force + " seconds=" + countdownSecondsLeft + " participants="
                 + participants.size());
-        broadcast("Round starts in " + countdownSecondsLeft + " seconds!");
+        broadcast("game.countdown-started", "seconds", String.valueOf(countdownSecondsLeft));
         if (countdownSecondsLeft <= 0) {
             beginRound();
             return;
@@ -206,7 +217,7 @@ public final class Game {
         if (!forcedStart && participants.size() < settings.minPlayers()) {
             cancelCountdown();
             state = State.WAITING;
-            broadcast("Countdown cancelled: not enough players.");
+            broadcast("game.countdown-cancelled");
             if (participants.isEmpty()) {
                 arena = null;
             }
@@ -220,7 +231,7 @@ public final class Game {
             return;
         }
         if (countdownSecondsLeft <= 10 || countdownSecondsLeft % 10 == 0) {
-            broadcast("Starting in " + countdownSecondsLeft + "...");
+            broadcast("game.countdown-tick", "seconds", String.valueOf(countdownSecondsLeft));
         }
     }
 
@@ -237,7 +248,7 @@ public final class Game {
         }
         World world = Bukkit.getWorld(arena.worldName());
         if (world == null) {
-            broadcast("Arena world is not loaded, cancelling round.");
+            broadcast("game.arena-world-unloaded", "arena", arena.name());
             state = State.WAITING;
             return;
         }
@@ -268,20 +279,28 @@ public final class Game {
             resetPlayerForGame(player, spawn);
             player.getInventory()
                     .setItem(0, new ItemStack(settings.projectileMaterial(), settings.iceBallsPerPlayer()));
-            player.sendMessage("CrackFall started! You have " + settings.iceBallsPerPlayer() + " "
-                    + settings.projectileMaterial().name().toLowerCase().replace('_', ' ')
-                    + "s. Last player standing wins!");
+            String itemName = settings.projectileMaterial().name().toLowerCase().replace('_', ' ') + "s";
+            messages.send(
+                    player, "game.loadout", "amount", String.valueOf(settings.iceBallsPerPlayer()), "item", itemName);
             int hunterWave = settings.huntersFor(participants.size());
             if (hunterWave > 0) {
-                player.sendMessage(hunterWave + " hunters arrive in " + settings.hunterDelaySeconds() + " seconds.");
+                messages.send(
+                        player,
+                        "game.hunters-arrive-soon",
+                        "hunters",
+                        String.valueOf(hunterWave),
+                        "seconds",
+                        String.valueOf(settings.hunterDelaySeconds()));
                 if (settings.hunterBabyDelaySeconds() > 0 && settings.babyHuntersFor(participants.size()) > 0) {
-                    player.sendMessage("Baby hunters arrive "
-                            + (settings.hunterDelaySeconds() + settings.hunterBabyDelaySeconds())
-                            + " seconds after the round starts.");
+                    messages.send(
+                            player,
+                            "game.baby-hunters-arrive-soon",
+                            "seconds",
+                            String.valueOf(settings.hunterDelaySeconds() + settings.hunterBabyDelaySeconds()));
                 }
             }
         }
-        broadcast("The floor cracks under your feet. Good luck!");
+        broadcast("game.floor-cracks");
         gameTask = Bukkit.getScheduler().runTaskTimer(plugin, this::gameTick, 1L, 1L);
     }
 
@@ -377,7 +396,7 @@ public final class Game {
                 }
             }
             forcedWinner = highest == null ? null : highest.getName();
-            broadcast("Time is up!");
+            broadcast("game.time-up");
             finishRound();
             return;
         }
@@ -387,7 +406,7 @@ public final class Game {
             // rising kill height has to pass that to clear the top layer too.
             if (currentKillHeight < arena.maxY() + 2) {
                 currentKillHeight++;
-                broadcast("The kill height is rising! Stay above Y=" + currentKillHeight + ".");
+                broadcast("game.kill-height-rising", "y", String.valueOf(currentKillHeight));
             }
             nextKillRiseTick = settings.killHeightRiseSeconds() > 0
                     ? (int) elapsedTicks + settings.killHeightRiseSeconds() * 20
@@ -398,7 +417,7 @@ public final class Game {
         if (!huntersSpawned && hunterWave > 0 && elapsedTicks >= settings.hunterDelaySeconds() * 20L) {
             huntersSpawned = true;
             hunterSpawner.spawn(arena, hunterWave, false);
-            broadcast(settings.hunterType().name() + " hunters have entered the arena!");
+            broadcast("game.hunters-arrived", "hunter", settings.hunterType().name());
         }
         int babyWave = settings.babyHuntersFor(participants.size());
         long babySpawnTick = (settings.hunterDelaySeconds() + (long) settings.hunterBabyDelaySeconds()) * 20L;
@@ -408,7 +427,8 @@ public final class Game {
                 && elapsedTicks >= babySpawnTick) {
             babyHuntersSpawned = true;
             hunterSpawner.spawn(arena, babyWave, true);
-            broadcast("Baby " + settings.hunterType().name() + " hunters have entered the arena!");
+            broadcast(
+                    "game.baby-hunters-arrived", "hunter", settings.hunterType().name());
         }
         if (elapsedTicks % 20 == 0) {
             hunterSpawner.tick(elapsedTicks, arena);
@@ -420,10 +440,10 @@ public final class Game {
         if (!alive.remove(player.getUniqueId())) {
             return;
         }
-        broadcast(player.getName() + " was eliminated (" + reason + ").");
+        broadcast("game.eliminated-reason", "player", player.getName(), "reason", reason);
         powerUpManager.clearEffects(player);
         player.setGameMode(GameMode.SPECTATOR);
-        player.sendMessage("You are now spectating. The round continues without you.");
+        messages.send(player, "game.spectating");
         if (alive.size() <= 1) {
             finishRound();
         }
@@ -448,9 +468,9 @@ public final class Game {
             }
         }
         if (winner != null) {
-            broadcast(winner + " wins the CrackFall round!");
+            broadcast("game.winner", "player", winner);
         } else {
-            broadcast("No winner this round.");
+            broadcast("game.no-winner");
         }
         for (UUID uuid : participants) {
             Player player = Bukkit.getPlayer(uuid);
@@ -486,7 +506,7 @@ public final class Game {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && session != null) {
                 session.restore(player);
-                player.sendMessage("CrackFall round finished. Arena reset, welcome back!");
+                messages.send(player, "game.round-finished");
             }
         }
         saveSessions();
@@ -495,7 +515,7 @@ public final class Game {
     public void leave(Player player) {
         UUID uuid = player.getUniqueId();
         if (!participants.remove(uuid)) {
-            player.sendMessage("You are not in a CrackFall game.");
+            messages.send(player, "game.not-in-game");
             return;
         }
         boolean wasAlive = alive.remove(uuid);
@@ -504,17 +524,17 @@ public final class Game {
         sessionNames.remove(uuid);
         if (session != null) {
             session.restore(player);
-            player.sendMessage("You left CrackFall.");
+            messages.send(player, "game.left");
         }
         saveSessions();
 
         if (state == State.COUNTDOWN && !forcedStart && participants.size() < settings.minPlayers()) {
             cancelCountdown();
             state = State.WAITING;
-            broadcast("Countdown cancelled: not enough players.");
+            broadcast("game.countdown-cancelled");
         }
         if (state == State.RUNNING && wasAlive) {
-            broadcast(player.getName() + " left the round.");
+            broadcast("game.left-round", "player", player.getName());
             if (alive.size() <= 1) {
                 finishRound();
                 return;
@@ -551,7 +571,7 @@ public final class Game {
             sessions.remove(uuid);
             sessionNames.remove(uuid);
             saveSessions();
-            player.sendMessage("Your saved CrackFall session was restored.");
+            messages.send(player, "game.session-restored");
         }
     }
 
@@ -561,7 +581,7 @@ public final class Game {
         }
         if (alive.remove(player.getUniqueId())) {
             powerUpManager.clearEffects(player);
-            broadcast(player.getName() + " was eliminated.");
+            broadcast("game.eliminated", "player", player.getName());
             if (alive.size() <= 1) {
                 finishRound();
             }
@@ -633,11 +653,11 @@ public final class Game {
         }
     }
 
-    private void broadcast(String message) {
+    private void broadcast(String key, String... placeholders) {
         for (UUID uuid : participants) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline()) {
-                player.sendMessage("[CrackFall] " + message);
+                player.sendMessage(messages.chat(key, placeholders));
             }
         }
     }

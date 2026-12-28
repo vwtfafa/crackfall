@@ -15,15 +15,17 @@ public final class CrackFallPlugin extends JavaPlugin {
     private ArenaManager arenaManager;
     private ArenaResetter arenaResetter;
     private Game game;
+    private Messages messages;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        messages = new Messages(this);
         GameSettings settings = GameSettings.load(this);
         arenaResetter = new ArenaResetter(this);
-        arenaManager = new ArenaManager(this, arenaResetter);
+        arenaManager = new ArenaManager(this, arenaResetter, messages);
         arenaManager.load();
-        game = new Game(this, arenaManager, settings);
+        game = new Game(this, arenaManager, settings, messages);
         game.hunterSpawner().removeOrphans();
 
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
@@ -34,7 +36,7 @@ public final class CrackFallPlugin extends JavaPlugin {
 
         PluginCommand command =
                 Objects.requireNonNull(getCommand("crackfall"), "plugin.yml command crackfall is missing");
-        CrackFallCommand executor = new CrackFallCommand(arenaManager, game);
+        CrackFallCommand executor = new CrackFallCommand(arenaManager, game, messages);
         command.setExecutor(executor);
         command.setTabCompleter(executor);
 
