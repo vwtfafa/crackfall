@@ -25,6 +25,30 @@ and the last player above the kill height wins.
 - No kits, no shop, no upgrades — positioning and nerve only
 - Target round length: 3–5 minutes
 
+## Features
+
+- **Hunters** scale with the lobby (Frostbites per four players), with a later
+  baby-hunter wave, slightly increased speed and respawn after falling below the
+  kill height.
+- **Power-ups** spawn on the floor: extra Ice Balls, **Standhaft** (75% knockback
+  resistance), **Light Feet** (restores broken floor under you) and a **Splash
+  Potion of Freezing**.
+- **HUD**: boss bar with round timer, alive count, kill height and hunter ETA;
+  action bar with Ice Ball count and active power-up timers; titles and sounds
+  for countdown, hunter waves, rising kill height, eliminations and winners
+  (with fireworks).
+- **Spectating**: eliminated players get a spectator compass to cycle through
+  alive players; anyone can use `/crackfall spectate [player]` during a round.
+- **Round summary**: placement, survival time and fate for every participant,
+  plus colored tab-list names.
+- **Stats & medals**: persistent `stats.yml` with wins, eliminations, throws,
+  hits and survival time, per-round medals (*Unberührbar*, *Oberste Etage*,
+  *Friedlich*, *Jäger-Jäger*, *Underdog*) and leaderboards via `/crackfall top`.
+- **Solo practice** can be enabled with `allow-solo: true` (solo rounds are not
+  recorded in stats or medals).
+- Arena worlds get `doMobSpawning` and `mobGriefing` disabled automatically.
+- Every message is configurable in `messages.yml` using MiniMessage.
+
 ## Requirements
 
 - Java 25
@@ -32,11 +56,12 @@ and the last player above the kill height wins.
 
 ## Commands
 
-- Players: `/crackfall join [arena]`, `/crackfall leave`
-- Admins (`crackfall.admin`): `/crackfall create <name>`, `pos1`, `pos2`, `setspawn [arena]`, `setlobby`, `save`, `reset <arena>`, `start`
+- Players: `/crackfall join [arena]`, `/crackfall leave`, `/crackfall spectate [player]`, `/crackfall list`, `/crackfall stats [player]`, `/crackfall top [wins|eliminations|survival|throws|hits]`
+- Admins (`crackfall.admin`): `/crackfall create <name>`, `pos1`, `pos2`, `setspawn [arena]`, `setlobby`, `save`, `reset <arena>`, `start`, `stop`, `status`
 
 Build arenas from **Brittle Ice** layers; hunters spawn as **Frostbites** and players
-throw **Ice Balls**. Timings, counts and knockback are configurable in `config.yml`.
+throw **Ice Balls**. Timings, counts, hunter scaling, power-up durations, solo mode
+and knockback are configurable in `config.yml`; all texts live in `messages.yml`.
 
 ## Build
 
