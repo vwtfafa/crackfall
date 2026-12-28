@@ -27,6 +27,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
+import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -285,6 +286,7 @@ public final class Game {
             arena = selected;
         }
 
+        applyArenaWorldRules(arena);
         sessions.put(player.getUniqueId(), PlayerSession.capture(player));
         sessionNames.put(player.getUniqueId(), player.getName());
         saveSessions();
@@ -313,6 +315,19 @@ public final class Game {
 
         if (state == State.WAITING && participants.size() >= settings.requiredPlayers()) {
             startCountdown(false);
+        }
+    }
+
+    private void applyArenaWorldRules(Arena targetArena) {
+        World world = Bukkit.getWorld(targetArena.worldName());
+        if (world == null) {
+            return;
+        }
+        if (!Boolean.FALSE.equals(world.getGameRuleValue(GameRule.DO_MOB_SPAWNING))) {
+            world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+        }
+        if (!Boolean.FALSE.equals(world.getGameRuleValue(GameRule.MOB_GRIEFING))) {
+            world.setGameRule(GameRule.MOB_GRIEFING, false);
         }
     }
 
@@ -402,6 +417,7 @@ public final class Game {
             state = State.WAITING;
             return;
         }
+        applyArenaWorldRules(arena);
         state = State.RUNNING;
         alive.clear();
         alive.addAll(participants);
