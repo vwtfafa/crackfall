@@ -145,6 +145,8 @@ public final class Game {
         sessionNames.put(player.getUniqueId(), player.getName());
         saveSessions();
         participants.add(player.getUniqueId());
+        debug("join: player=" + player.getName() + " arena=" + arena.name() + " state=" + state + " participants="
+                + participants.size());
         Location waitingSpot = arenaManager.getLobby();
         if (waitingSpot == null || waitingSpot.getWorld() == null) {
             World world = Bukkit.getWorld(arena.worldName());
@@ -181,6 +183,8 @@ public final class Game {
         state = State.COUNTDOWN;
         forcedStart = force;
         countdownSecondsLeft = settings.countdownSeconds();
+        debug("countdown started: force=" + force + " seconds=" + countdownSecondsLeft + " participants="
+                + participants.size());
         broadcast("Round starts in " + countdownSecondsLeft + " seconds!");
         if (countdownSecondsLeft <= 0) {
             beginRound();
@@ -204,6 +208,7 @@ public final class Game {
             return;
         }
         countdownSecondsLeft--;
+        debug("countdown tick: " + countdownSecondsLeft + "s left, participants=" + participants.size());
         if (countdownSecondsLeft <= 0) {
             cancelCountdown();
             beginRound();
@@ -236,6 +241,8 @@ public final class Game {
         alive.addAll(participants);
         elapsedTicks = 0;
         currentKillHeight = arena.minY() - settings.killHeightOffset();
+        debug("beginRound: arena=" + arena.name() + " alive=" + alive.size() + " killHeight=" + currentKillHeight
+                + " arenaBounds=" + arena.minY() + ".." + arena.maxY());
         nextKillRiseTick =
                 settings.killHeightRiseSeconds() > 0 ? settings.killHeightRiseSeconds() * 20 : Integer.MAX_VALUE;
         huntersSpawned = false;
@@ -250,6 +257,8 @@ public final class Game {
                 continue;
             }
             Location spawn = spawnSpot(arena, world, index++);
+            debug("teleport to arena spawn: player=" + player.getName() + " loc=" + spawn.getX() + "," + spawn.getY()
+                    + "," + spawn.getZ());
             resetPlayerForGame(player, spawn);
             player.getInventory()
                     .setItem(0, new ItemStack(settings.projectileMaterial(), settings.iceBallsPerPlayer()));
@@ -333,9 +342,13 @@ public final class Game {
                 }
             }
         }
-        if (alive.size() <= 1) {
+        if (alive.isEmpty() || (alive.size() == 1 && participants.size() > 1)) {
+            debug("Round ending: alive=" + alive.size() + " participants=" + participants.size());
             finishRound();
             return;
+        }
+        if (elapsedTicks % 20 == 0) {
+            debug("tick=" + elapsedTicks + " alive=" + alive.size() + " killHeight=" + currentKillHeight);
         }
 
         long maxTicks = settings.roundMaxSeconds() * 20L;
@@ -394,6 +407,8 @@ public final class Game {
         if (state != State.RUNNING) {
             return;
         }
+        debug("finishRound: alive=" + alive.size() + " participants=" + participants.size() + " elapsedTicks="
+                + elapsedTicks);
         cancelGameTask();
         state = State.RESETTING;
         hunterSpawner.removeAll();
@@ -430,6 +445,7 @@ public final class Game {
     }
 
     private void completeReset() {
+        debug("completeReset: restoring " + participants.size() + " participant(s)");
         state = State.WAITING;
         arena = null;
         alive.clear();
@@ -580,6 +596,12 @@ public final class Game {
         if (gameTask != null) {
             gameTask.cancel();
             gameTask = null;
+        }
+    }
+
+    private void debug(String message) {
+        if (settings.debug()) {
+            plugin.getLogger().info("[DEBUG] " + message);
         }
     }
 

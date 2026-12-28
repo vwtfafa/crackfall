@@ -42,3 +42,6 @@ simulated-break-delay-ticks: 40
 # Arena reset
 blocks-per-tick: 500
 maximum-arena-blocks: 1000000
+
+# Verbose round/game logging in the server console.
+debug: false

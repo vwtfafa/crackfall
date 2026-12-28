@@ -24,7 +24,8 @@ public record GameSettings(
         int lightFeetSeconds,
         int extraIceBalls,
         boolean simulatedBreaking,
-        int simulatedBreakDelayTicks) {
+        int simulatedBreakDelayTicks,
+        boolean debug) {
 
     public static GameSettings load(Plugin plugin) {
         Material floorMaterial = material(plugin, "floor-material", Material.BRITTLE_ICE);
@@ -50,7 +51,8 @@ public record GameSettings(
                 Math.max(1, plugin.getConfig().getInt("light-feet-seconds", 5)),
                 Math.max(1, plugin.getConfig().getInt("extra-ice-balls", 8)),
                 plugin.getConfig().getBoolean("simulated-breaking", false),
-                Math.max(1, plugin.getConfig().getInt("simulated-break-delay-ticks", 40)));
+                Math.max(1, plugin.getConfig().getInt("simulated-break-delay-ticks", 40)),
+                plugin.getConfig().getBoolean("debug", false));
     }
 
     private static Material material(Plugin plugin, String key, Material fallback) {
