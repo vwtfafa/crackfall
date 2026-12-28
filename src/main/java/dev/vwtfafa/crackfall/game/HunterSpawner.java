@@ -34,7 +34,10 @@ public final class HunterSpawner implements Listener {
     private final GameSettings settings;
     private final Random random = new Random();
     private final Set<UUID> hunters = new HashSet<>();
+    private final List<PendingRespawn> pendingRespawns = new ArrayList<>();
     private final NamespacedKey hunterKey;
+
+    private record PendingRespawn(long dueTick, boolean baby) {}
 
     public HunterSpawner(Plugin plugin, Game game, GameSettings settings) {
         this.plugin = plugin;
@@ -43,30 +46,42 @@ public final class HunterSpawner implements Listener {
         this.hunterKey = new NamespacedKey(plugin, "hunter");
     }
 
-    public void spawn(Arena arena, int count) {
+    public void spawn(Arena arena, int count, boolean baby) {
         World world = Bukkit.getWorld(arena.worldName());
         if (world == null) {
             return;
         }
+        int spawnedCount = 0;
         for (int i = 0; i < count; i++) {
             Location location = spawnLocation(arena, world);
             try {
                 Entity spawned;
                 if (settings.hunterType() == EntityType.FROSTBITE) {
-                    spawned =
-                            world.spawn(location, Frostbite.class, CreatureSpawnEvent.SpawnReason.CUSTOM, this::setup);
+                    spawned = world.spawn(location, Frostbite.class, CreatureSpawnEvent.SpawnReason.CUSTOM, entity -> {
+                        setup(entity);
+                        if (baby && entity instanceof Frostbite frostbite) {
+                            frostbite.setBaby(true);
+                        }
+                    });
                 } else {
                     spawned = world.spawnEntity(
-                            location, settings.hunterType(), CreatureSpawnEvent.SpawnReason.CUSTOM, this::setup);
+                            location, settings.hunterType(), CreatureSpawnEvent.SpawnReason.CUSTOM, entity -> {
+                                setup(entity);
+                                if (baby && entity instanceof org.bukkit.entity.Zombie zombie) {
+                                    zombie.setBaby(true);
+                                }
+                            });
                 }
                 hunters.add(spawned.getUniqueId());
+                spawnedCount++;
             } catch (IllegalArgumentException exception) {
                 plugin.getLogger()
                         .warning("Could not spawn CrackFall hunter " + settings.hunterType() + ": "
                                 + exception.getMessage());
             }
         }
-        plugin.getLogger().info("Spawned " + hunters.size() + " CrackFall hunter(s) in " + arena.name());
+        plugin.getLogger()
+                .info("Spawned " + spawnedCount + (baby ? " baby" : "") + " CrackFall hunter(s) in " + arena.name());
     }
 
     private void setup(Entity entity) {
@@ -76,7 +91,7 @@ public final class HunterSpawner implements Listener {
             living.setCanPickupItems(false);
             AttributeInstance speed = living.getAttribute(Attribute.MOVEMENT_SPEED);
             if (speed != null) {
-                speed.setBaseValue(speed.getBaseValue() * 1.05);
+                speed.setBaseValue(speed.getBaseValue() * settings.hunterSpeedMultiplier());
             }
         }
     }
@@ -93,6 +108,44 @@ public final class HunterSpawner implements Listener {
             }
         }
         return arena.effectiveSpawn(world);
+    }
+
+    public void tick(long elapsedTicks, Arena arena) {
+        reclaimFallenHunters(elapsedTicks);
+        if (!pendingRespawns.isEmpty()) {
+            List<PendingRespawn> due = new ArrayList<>();
+            for (PendingRespawn pending : pendingRespawns) {
+                if (pending.dueTick() <= elapsedTicks) {
+                    due.add(pending);
+                }
+            }
+            pendingRespawns.removeAll(due);
+            for (PendingRespawn pending : due) {
+                spawn(arena, 1, pending.baby());
+            }
+        }
+        ensureTargets();
+    }
+
+    private void reclaimFallenHunters(long elapsedTicks) {
+        int killHeight = game.getCurrentKillHeight();
+        for (UUID uuid : new ArrayList<>(hunters)) {
+            Entity entity = Bukkit.getEntity(uuid);
+            if (entity == null || !entity.isValid()) {
+                hunters.remove(uuid);
+                continue;
+            }
+            if (entity.getLocation().getY() >= killHeight) {
+                continue;
+            }
+            boolean baby = entity instanceof org.bukkit.entity.Zombie zombie && zombie.isBaby();
+            hunters.remove(uuid);
+            entity.remove();
+            if (settings.hunterRespawnDelaySeconds() > 0) {
+                pendingRespawns.add(
+                        new PendingRespawn(elapsedTicks + settings.hunterRespawnDelaySeconds() * 20L, baby));
+            }
+        }
     }
 
     public void ensureTargets() {
@@ -149,6 +202,7 @@ public final class HunterSpawner implements Listener {
             }
         }
         hunters.clear();
+        pendingRespawns.clear();
     }
 
     public boolean isHunter(Entity entity) {

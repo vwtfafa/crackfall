@@ -11,6 +11,10 @@ public record GameSettings(
         EntityType hunterType,
         int hunterCount,
         int hunterDelaySeconds,
+        double hunterSpeedMultiplier,
+        int hunterBabyDelaySeconds,
+        int hunterBabyCount,
+        int hunterRespawnDelaySeconds,
         int minPlayers,
         int countdownSeconds,
         int roundMaxSeconds,
@@ -39,6 +43,10 @@ public record GameSettings(
                 hunterType,
                 Math.max(0, plugin.getConfig().getInt("hunter-count", 2)),
                 Math.max(0, plugin.getConfig().getInt("hunter-delay", 60)),
+                Math.max(0.1, plugin.getConfig().getDouble("hunter-speed-multiplier", 1.05)),
+                Math.max(0, plugin.getConfig().getInt("hunter-baby-delay-seconds", 150)),
+                Math.max(0, plugin.getConfig().getInt("hunter-baby-count", 1)),
+                Math.max(0, plugin.getConfig().getInt("hunter-respawn-delay-seconds", 5)),
                 Math.max(1, plugin.getConfig().getInt("min-players", 2)),
                 Math.max(0, plugin.getConfig().getInt("countdown-seconds", 10)),
                 Math.max(10, plugin.getConfig().getInt("round-max-seconds", 300)),
@@ -55,6 +63,21 @@ public record GameSettings(
                 plugin.getConfig().getBoolean("simulated-breaking", false),
                 Math.max(1, plugin.getConfig().getInt("simulated-break-delay-ticks", 40)),
                 plugin.getConfig().getBoolean("debug", false));
+    }
+
+    public int huntersFor(int participants) {
+        return scaledCount(hunterCount, participants);
+    }
+
+    public int babyHuntersFor(int participants) {
+        return scaledCount(hunterBabyCount, participants);
+    }
+
+    private static int scaledCount(int perFourPlayers, int participants) {
+        if (perFourPlayers <= 0 || participants <= 0) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.ceil(participants * perFourPlayers / 4.0));
     }
 
     private static Material material(Plugin plugin, String key, Material fallback) {

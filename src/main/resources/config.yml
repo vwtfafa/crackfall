@@ -9,8 +9,18 @@ hunter-type: FROSTBITE
 
 # Seconds after the round starts before the hunters spawn.
 hunter-delay: 60
-# Number of hunters spawned per round.
+# Hunters spawned per 4 players (rounded up, at least 1). 2 -> 1 hunter for 1-2
+# players, 2 for 3-4, 4 for 7-8, 6 for 11-12.
 hunter-count: 2
+# Multiplier applied to the hunter's base movement speed.
+hunter-speed-multiplier: 1.05
+# Seconds after the first hunter wave when a wave of smaller, faster baby
+# hunters arrives. 0 disables the wave.
+hunter-baby-delay-seconds: 150
+# Baby hunters spawned per 4 players (rounded up, at least 1).
+hunter-baby-count: 1
+# Seconds until a hunter that falls below the kill height respawns. 0 disables respawning.
+hunter-respawn-delay-seconds: 5
 
 # Game rules
 min-players: 2

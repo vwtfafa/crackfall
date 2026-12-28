@@ -53,6 +53,7 @@ public final class Game {
     private int currentKillHeight;
     private int nextKillRiseTick;
     private boolean huntersSpawned;
+    private boolean babyHuntersSpawned;
     private @Nullable String forcedWinner;
 
     public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings) {
@@ -86,6 +87,10 @@ public final class Game {
 
     public boolean isAlive(Player player) {
         return alive.contains(player.getUniqueId());
+    }
+
+    public int getCurrentKillHeight() {
+        return currentKillHeight;
     }
 
     public List<Player> onlineAlivePlayers() {
@@ -246,6 +251,7 @@ public final class Game {
         nextKillRiseTick =
                 settings.killHeightRiseSeconds() > 0 ? settings.killHeightRiseSeconds() * 20 : Integer.MAX_VALUE;
         huntersSpawned = false;
+        babyHuntersSpawned = false;
         forcedWinner = null;
         hunterSpawner.removeAll();
         powerUpManager.start(arena);
@@ -265,8 +271,14 @@ public final class Game {
             player.sendMessage("CrackFall started! You have " + settings.iceBallsPerPlayer() + " "
                     + settings.projectileMaterial().name().toLowerCase().replace('_', ' ')
                     + "s. Last player standing wins!");
-            if (settings.hunterCount() > 0) {
-                player.sendMessage("Hunters arrive in " + settings.hunterDelaySeconds() + " seconds.");
+            int hunterWave = settings.huntersFor(participants.size());
+            if (hunterWave > 0) {
+                player.sendMessage(hunterWave + " hunters arrive in " + settings.hunterDelaySeconds() + " seconds.");
+                if (settings.hunterBabyDelaySeconds() > 0 && settings.babyHuntersFor(participants.size()) > 0) {
+                    player.sendMessage("Baby hunters arrive "
+                            + (settings.hunterDelaySeconds() + settings.hunterBabyDelaySeconds())
+                            + " seconds after the round starts.");
+                }
             }
         }
         broadcast("The floor cracks under your feet. Good luck!");
@@ -382,13 +394,24 @@ public final class Game {
                     : Integer.MAX_VALUE;
         }
 
-        if (!huntersSpawned && settings.hunterCount() > 0 && elapsedTicks >= settings.hunterDelaySeconds() * 20L) {
+        int hunterWave = settings.huntersFor(participants.size());
+        if (!huntersSpawned && hunterWave > 0 && elapsedTicks >= settings.hunterDelaySeconds() * 20L) {
             huntersSpawned = true;
-            hunterSpawner.spawn(arena, settings.hunterCount());
+            hunterSpawner.spawn(arena, hunterWave, false);
             broadcast(settings.hunterType().name() + " hunters have entered the arena!");
         }
+        int babyWave = settings.babyHuntersFor(participants.size());
+        long babySpawnTick = (settings.hunterDelaySeconds() + (long) settings.hunterBabyDelaySeconds()) * 20L;
+        if (!babyHuntersSpawned
+                && settings.hunterBabyDelaySeconds() > 0
+                && babyWave > 0
+                && elapsedTicks >= babySpawnTick) {
+            babyHuntersSpawned = true;
+            hunterSpawner.spawn(arena, babyWave, true);
+            broadcast("Baby " + settings.hunterType().name() + " hunters have entered the arena!");
+        }
         if (elapsedTicks % 20 == 0) {
-            hunterSpawner.ensureTargets();
+            hunterSpawner.tick(elapsedTicks, arena);
         }
         powerUpManager.tick(elapsedTicks, arena, alive);
     }
