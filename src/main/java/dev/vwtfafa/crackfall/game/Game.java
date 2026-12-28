@@ -6,6 +6,7 @@ import dev.vwtfafa.crackfall.arena.Arena;
 import dev.vwtfafa.crackfall.arena.ArenaManager;
 import java.io.File;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -13,25 +14,33 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
@@ -74,8 +83,11 @@ public final class Game {
     private int nextKillRiseTick;
     private boolean huntersSpawned;
     private boolean babyHuntersSpawned;
+    private boolean hunterWarningSent;
+    private boolean killHeightWarningSent;
     private boolean stopRequested;
     private @Nullable String forcedWinner;
+    private final Random random = new Random();
 
     public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings, Messages messages) {
         this.plugin = plugin;
@@ -343,6 +355,17 @@ public final class Game {
         if (countdownSecondsLeft <= 10 || countdownSecondsLeft % 10 == 0) {
             broadcast("game.countdown-tick", "seconds", String.valueOf(countdownSecondsLeft));
         }
+        if (countdownSecondsLeft <= 3 && countdownSecondsLeft > 0) {
+            Component title = messages.get("title.countdown", "seconds", String.valueOf(countdownSecondsLeft));
+            float pitch = 1.0f + (3 - countdownSecondsLeft) * 0.15f;
+            for (UUID uuid : participants) {
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null && player.isOnline()) {
+                    sendTitle(player, title, Component.empty(), 0, 25, 5);
+                    playSound(player, Sound.BLOCK_NOTE_BLOCK_HAT, pitch);
+                }
+            }
+        }
         updateBossBar();
     }
 
@@ -377,6 +400,8 @@ public final class Game {
                 settings.killHeightRiseSeconds() > 0 ? settings.killHeightRiseSeconds() * 20 : Integer.MAX_VALUE;
         huntersSpawned = false;
         babyHuntersSpawned = false;
+        hunterWarningSent = false;
+        killHeightWarningSent = false;
         stopRequested = false;
         forcedWinner = null;
         hunterSpawner.removeAll();
@@ -416,6 +441,8 @@ public final class Game {
             }
         }
         broadcast("game.floor-cracks");
+        sendTitleToAll(messages.get("title.go"), messages.get("title.go-subtitle"), 0, 20, 10);
+        playSoundToAll(Sound.ENTITY_PLAYER_LEVELUP, 1.2f);
         refreshTabNames();
         updateBossBar();
         gameTask = Bukkit.getScheduler().runTaskTimer(plugin, this::gameTick, 1L, 1L);
@@ -518,6 +545,21 @@ public final class Game {
             return;
         }
 
+        if (settings.killHeightRiseSeconds() > 0
+                && nextKillRiseTick != Integer.MAX_VALUE
+                && !killHeightWarningSent
+                && currentKillHeight < arena.maxY() + 2
+                && elapsedTicks >= nextKillRiseTick - 60L) {
+            killHeightWarningSent = true;
+            int warningY = currentKillHeight + 1;
+            sendTitleToAll(
+                    messages.get("title.kill-height"),
+                    messages.get("title.kill-height-subtitle", "y", String.valueOf(warningY)),
+                    5,
+                    30,
+                    10);
+            playSoundToAll(Sound.BLOCK_GLASS_BREAK, 0.8f);
+        }
         if (elapsedTicks >= nextKillRiseTick) {
             // Players stand on top of the highest floor layer (maxY + 1), so the
             // rising kill height has to pass that to clear the top layer too.
@@ -525,16 +567,34 @@ public final class Game {
                 currentKillHeight++;
                 broadcast("game.kill-height-rising", "y", String.valueOf(currentKillHeight));
             }
+            killHeightWarningSent = false;
             nextKillRiseTick = settings.killHeightRiseSeconds() > 0
                     ? (int) elapsedTicks + settings.killHeightRiseSeconds() * 20
                     : Integer.MAX_VALUE;
         }
 
         int hunterWave = settings.huntersFor(participants.size());
+        if (!hunterWarningSent && hunterWave > 0 && !huntersSpawned && settings.hunterDelaySeconds() > 0) {
+            long spawnTick = settings.hunterDelaySeconds() * 20L;
+            long warnTick = Math.max(0L, spawnTick - 200L);
+            if (elapsedTicks >= warnTick) {
+                hunterWarningSent = true;
+                long secondsLeft = Math.max(0L, settings.hunterDelaySeconds() - elapsedTicks / 20L);
+                broadcast("game.hunters-warning", "seconds", String.valueOf(secondsLeft));
+                sendTitleToAll(
+                        messages.get("title.hunters-soon"),
+                        messages.get("title.hunters-soon-subtitle", "seconds", String.valueOf(secondsLeft)),
+                        5,
+                        30,
+                        10);
+                playSoundToAll(Sound.ENTITY_ICE_BALL_THROW, 1.0f);
+            }
+        }
         if (!huntersSpawned && hunterWave > 0 && elapsedTicks >= settings.hunterDelaySeconds() * 20L) {
             huntersSpawned = true;
             hunterSpawner.spawn(arena, hunterWave, false);
             broadcast("game.hunters-arrived", "hunter", settings.hunterType().name());
+            playSoundToAll(Sound.ENTITY_ICE_BALL_BREAK, 0.9f);
         }
         int babyWave = settings.babyHuntersFor(participants.size());
         long babySpawnTick = (settings.hunterDelaySeconds() + (long) settings.hunterBabyDelaySeconds()) * 20L;
@@ -691,6 +751,15 @@ public final class Game {
         powerUpManager.clearEffects(player);
         refreshTabNames();
         enterSpectator(player);
+        int placement = placements.getOrDefault(player.getUniqueId(), alive.size() + 1);
+        sendTitle(
+                player,
+                messages.get("title.eliminated"),
+                messages.get("title.eliminated-subtitle", "reason", reason, "placement", String.valueOf(placement)),
+                5,
+                35,
+                10);
+        playSound(player, Sound.ENTITY_PLAYER_HURT, 0.7f);
         updateBossBar();
         if (alive.size() <= 1) {
             finishRound();
@@ -858,10 +927,19 @@ public final class Game {
         }
         if (stopRequested) {
             broadcast("game.round-stopped");
+            sendTitleToAll(messages.get("title.stopped"), Component.empty(), 5, 30, 10);
         } else if (winner != null) {
             broadcast("game.winner", "player", winner);
+            sendTitleToAll(
+                    messages.get("title.winner"), messages.get("title.winner-subtitle", "player", winner), 5, 60, 15);
+            playSoundToAll(Sound.ENTITY_PLAYER_LEVELUP, 1.0f);
+            Player winnerPlayer = Bukkit.getPlayerExact(winner);
+            if (winnerPlayer != null && winnerPlayer.isOnline()) {
+                spawnFireworks(winnerPlayer.getLocation());
+            }
         } else {
             broadcast("game.no-winner");
+            sendTitleToAll(messages.get("title.no-winner"), Component.empty(), 5, 40, 10);
         }
         if (!stopRequested) {
             recordRoundEnd(winner);
@@ -1166,6 +1244,83 @@ public final class Game {
                 player.sendMessage(messages.chat(key, placeholders));
             }
         }
+    }
+
+    private void sendTitle(Player player, Component title, Component subtitle, int fadeIn, int stay, int fadeOut) {
+        player.showTitle(Title.title(
+                title,
+                subtitle,
+                Title.Times.times(
+                        Duration.ofMillis(fadeIn * 50L),
+                        Duration.ofMillis(stay * 50L),
+                        Duration.ofMillis(fadeOut * 50L))));
+    }
+
+    private void sendTitleToAll(Component title, Component subtitle, int fadeIn, int stay, int fadeOut) {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+            }
+        }
+        for (UUID uuid : externalSpectators) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+            }
+        }
+    }
+
+    private void playSound(Player player, Sound sound, float pitch) {
+        player.playSound(player.getLocation(), sound, SoundCategory.MASTER, 1.0f, pitch);
+    }
+
+    private void playSoundToAll(Sound sound, float pitch) {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                playSound(player, sound, pitch);
+            }
+        }
+        for (UUID uuid : externalSpectators) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                playSound(player, sound, pitch);
+            }
+        }
+    }
+
+    private void spawnFireworks(Location center) {
+        World world = center.getWorld();
+        if (world == null) {
+            return;
+        }
+        for (int i = 0; i < 3; i++) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> launchFirework(center), i * 12L);
+        }
+    }
+
+    private void launchFirework(Location center) {
+        World world = center.getWorld();
+        if (world == null || !world.isChunkLoaded(center.getBlockX() >> 4, center.getBlockZ() >> 4)) {
+            return;
+        }
+        Location location = center.clone()
+                .add(
+                        (random.nextDouble() - 0.5) * 4.0,
+                        1.5 + random.nextDouble() * 2.0,
+                        (random.nextDouble() - 0.5) * 4.0);
+        Firework firework = world.spawn(location, Firework.class);
+        FireworkMeta meta = firework.getFireworkMeta();
+        meta.addEffect(FireworkEffect.builder()
+                .withColor(Color.AQUA, Color.WHITE, Color.BLUE)
+                .withFade(Color.YELLOW)
+                .with(random.nextBoolean() ? FireworkEffect.Type.BALL_LARGE : FireworkEffect.Type.BALL)
+                .withFlicker()
+                .withTrail()
+                .build());
+        meta.setPower(0);
+        firework.setFireworkMeta(meta);
     }
 
     private void loadSessions() {
