@@ -115,9 +115,11 @@ powerup:
     extra-ice-balls: "<aqua>Extra Ice Balls</aqua>"
     standhaft: "<gold>Standhaft</gold>"
     light-feet: "<aqua>Light Feet</aqua>"
+    freezing-potion: "<aqua>Splash Potion of Freezing</aqua>"
   extra-ice-balls: "<green>Power-up: +<amount> <item>!</green>"
   standhaft: "<green>Power-up: Standhaft for <seconds> seconds!</green>"
   light-feet: "<green>Power-up: Light Feet for <seconds> seconds!</green>"
+  freezing-potion: "<green>Power-up: <item>!</green>"
 
 command:
   only-players: "<red>Only players can use this command.</red>"

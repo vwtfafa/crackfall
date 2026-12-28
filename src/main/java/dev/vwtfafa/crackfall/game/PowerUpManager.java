@@ -29,14 +29,17 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionType;
 
 public final class PowerUpManager implements Listener {
     public enum Type {
         EXTRA_ICE_BALLS,
         STANDHAFT,
-        LIGHT_FEET
+        LIGHT_FEET,
+        FREEZING_POTION
     }
 
     private static final double STANDHAFT_RESISTANCE = 0.75;
@@ -207,6 +210,7 @@ public final class PowerUpManager implements Listener {
             case EXTRA_ICE_BALLS -> new ItemStack(settings.projectileMaterial(), settings.extraIceBalls());
             case STANDHAFT -> new ItemStack(Material.SHIELD);
             case LIGHT_FEET -> new ItemStack(Material.FEATHER);
+            case FREEZING_POTION -> createFreezingPotion();
         };
         ItemMeta meta = stack.getItemMeta();
         meta.getPersistentDataContainer().set(powerUpKey, PersistentDataType.STRING, type.name());
@@ -215,11 +219,22 @@ public final class PowerUpManager implements Listener {
         return stack;
     }
 
+    private ItemStack createFreezingPotion() {
+        ItemStack stack = new ItemStack(Material.SPLASH_POTION);
+        if (stack.getItemMeta() instanceof PotionMeta meta) {
+            meta.setBasePotionType(PotionType.FREEZING);
+            meta.setColor(org.bukkit.Color.fromRGB(0x9FE8FF));
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
     private Component powerUpName(Type type) {
         return switch (type) {
             case EXTRA_ICE_BALLS -> messages.get("powerup.item.extra-ice-balls");
             case STANDHAFT -> messages.get("powerup.item.standhaft");
             case LIGHT_FEET -> messages.get("powerup.item.light-feet");
+            case FREEZING_POTION -> messages.get("powerup.item.freezing-potion");
         };
     }
 
@@ -280,6 +295,15 @@ public final class PowerUpManager implements Listener {
             case LIGHT_FEET -> {
                 lightFeetUntilTick.put(player.getUniqueId(), currentTick + settings.lightFeetSeconds() * 20L);
                 messages.send(player, "powerup.light-feet", "seconds", String.valueOf(settings.lightFeetSeconds()));
+            }
+            case FREEZING_POTION -> {
+                ItemStack potion = createFreezingPotion();
+                Map<Integer, ItemStack> leftover = player.getInventory().addItem(potion);
+                for (ItemStack item : leftover.values()) {
+                    player.getWorld().dropItemNaturally(player.getLocation(), item);
+                }
+                messages.send(
+                        player, "powerup.freezing-potion", "item", messages.plain("powerup.item.freezing-potion"));
             }
         }
     }
