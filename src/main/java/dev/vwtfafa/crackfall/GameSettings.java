@@ -42,7 +42,7 @@ public record GameSettings(
                 Math.max(0, plugin.getConfig().getInt("countdown-seconds", 10)),
                 Math.max(10, plugin.getConfig().getInt("round-max-seconds", 300)),
                 Math.max(0, plugin.getConfig().getInt("kill-height-offset", 3)),
-                Math.max(0, plugin.getConfig().getInt("kill-height-rise-seconds", 45)),
+                Math.max(0, plugin.getConfig().getInt("kill-height-rise-seconds", 12)),
                 Math.max(1, plugin.getConfig().getInt("ice-balls-per-player", 16)),
                 Math.max(0.0, plugin.getConfig().getDouble("ice-ball-knockback", 1.25)),
                 Math.max(0.1, plugin.getConfig().getDouble("ice-ball-speed", 1.6)),

@@ -19,7 +19,8 @@ round-max-seconds: 300
 # Players below arena min Y minus this offset are eliminated.
 kill-height-offset: 3
 # Every this many seconds the kill height rises by one block. 0 disables it.
-kill-height-rise-seconds: 45
+# 12 seconds means the three default 6-block layers are swept within ~3.5 minutes.
+kill-height-rise-seconds: 12
 
 # Ice Ball item count given at round start.
 ice-balls-per-player: 16

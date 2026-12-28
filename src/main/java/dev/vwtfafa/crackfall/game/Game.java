@@ -371,7 +371,9 @@ public final class Game {
         }
 
         if (elapsedTicks >= nextKillRiseTick) {
-            if (currentKillHeight < arena.maxY()) {
+            // Players stand on top of the highest floor layer (maxY + 1), so the
+            // rising kill height has to pass that to clear the top layer too.
+            if (currentKillHeight < arena.maxY() + 2) {
                 currentKillHeight++;
                 broadcast("The kill height is rising! Stay above Y=" + currentKillHeight + ".");
             }
