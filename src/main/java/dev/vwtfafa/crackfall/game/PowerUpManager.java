@@ -32,9 +32,11 @@ import org.bukkit.plugin.Plugin;
 public final class PowerUpManager implements Listener {
     public enum Type {
         EXTRA_ICE_BALLS,
-        LEATHER_ARMOR,
+        STANDHAFT,
         LIGHT_FEET
     }
+
+    private static final double STANDHAFT_RESISTANCE = 0.75;
 
     private final Plugin plugin;
     private final Game game;
@@ -42,8 +44,10 @@ public final class PowerUpManager implements Listener {
     private final GameSettings settings;
     private final Random random = new Random();
     private final NamespacedKey powerUpKey;
+    private final NamespacedKey standhaftKey;
     private final Set<UUID> activeItems = new HashSet<>();
     private final Map<UUID, Long> lightFeetUntil = new HashMap<>();
+    private final Map<UUID, Long> standhaftUntil = new HashMap<>();
     private long nextSpawnTick;
 
     public PowerUpManager(Plugin plugin, Game game, ArenaManager arenas, GameSettings settings) {
@@ -52,6 +56,7 @@ public final class PowerUpManager implements Listener {
         this.arenas = arenas;
         this.settings = settings;
         this.powerUpKey = new NamespacedKey(plugin, "powerup");
+        this.standhaftKey = new NamespacedKey(plugin, "standhaft");
     }
 
     public void start(Arena arena) {
@@ -68,6 +73,28 @@ public final class PowerUpManager implements Listener {
         }
         activeItems.clear();
         lightFeetUntil.clear();
+        for (UUID uuid : new ArrayList<>(standhaftUntil.keySet())) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                removeStandhaft(player);
+            }
+        }
+        standhaftUntil.clear();
+    }
+
+    public void clearEffects(Player player) {
+        lightFeetUntil.remove(player.getUniqueId());
+        if (standhaftUntil.remove(player.getUniqueId()) != null) {
+            removeStandhaft(player);
+        }
+    }
+
+    private void removeStandhaft(Player player) {
+        org.bukkit.attribute.AttributeInstance resistance =
+                player.getAttribute(org.bukkit.attribute.Attribute.KNOCKBACK_RESISTANCE);
+        if (resistance != null) {
+            resistance.removeModifier(standhaftKey);
+        }
     }
 
     public void tick(long elapsedTicks, Arena arena, Set<UUID> alivePlayers) {
@@ -89,6 +116,16 @@ public final class PowerUpManager implements Listener {
     private void restoreLightFeet(Arena arena, Set<UUID> alivePlayers) {
         long now = System.currentTimeMillis();
         lightFeetUntil.entrySet().removeIf(entry -> entry.getValue() <= now);
+        for (Map.Entry<UUID, Long> entry : new ArrayList<>(standhaftUntil.entrySet())) {
+            if (entry.getValue() > now) {
+                continue;
+            }
+            standhaftUntil.remove(entry.getKey());
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player != null) {
+                removeStandhaft(player);
+            }
+        }
         for (UUID uuid : new HashSet<>(lightFeetUntil.keySet())) {
             if (!alivePlayers.contains(uuid)) {
                 continue;
@@ -140,7 +177,7 @@ public final class PowerUpManager implements Listener {
     private ItemStack createItem(Type type) {
         ItemStack stack = switch (type) {
             case EXTRA_ICE_BALLS -> new ItemStack(settings.projectileMaterial(), settings.extraIceBalls());
-            case LEATHER_ARMOR -> new ItemStack(Material.LEATHER_CHESTPLATE);
+            case STANDHAFT -> new ItemStack(Material.SHIELD);
             case LIGHT_FEET -> new ItemStack(Material.FEATHER);
         };
         ItemMeta meta = stack.getItemMeta();
@@ -154,7 +191,7 @@ public final class PowerUpManager implements Listener {
     private String powerUpName(Type type) {
         return switch (type) {
             case EXTRA_ICE_BALLS -> "Extra Ice Balls";
-            case LEATHER_ARMOR -> "Leather Armor";
+            case STANDHAFT -> "Standhaft";
             case LIGHT_FEET -> "Light Feet";
         };
     }
@@ -195,12 +232,20 @@ public final class PowerUpManager implements Listener {
                 }
                 player.sendMessage("Power-up: +" + settings.extraIceBalls() + " Ice Balls!");
             }
-            case LEATHER_ARMOR -> {
-                player.getInventory().setHelmet(new ItemStack(Material.LEATHER_HELMET));
-                player.getInventory().setChestplate(new ItemStack(Material.LEATHER_CHESTPLATE));
-                player.getInventory().setLeggings(new ItemStack(Material.LEATHER_LEGGINGS));
-                player.getInventory().setBoots(new ItemStack(Material.LEATHER_BOOTS));
-                player.sendMessage("Power-up: Leather Armor equipped!");
+            case STANDHAFT -> {
+                org.bukkit.attribute.AttributeInstance resistance =
+                        player.getAttribute(org.bukkit.attribute.Attribute.KNOCKBACK_RESISTANCE);
+                if (resistance != null) {
+                    resistance.removeModifier(standhaftKey);
+                    resistance.addTransientModifier(new org.bukkit.attribute.AttributeModifier(
+                            standhaftKey,
+                            STANDHAFT_RESISTANCE,
+                            org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER));
+                }
+                standhaftUntil.put(
+                        player.getUniqueId(),
+                        System.currentTimeMillis() + settings.knockbackResistanceSeconds() * 1000L);
+                player.sendMessage("Power-up: Standhaft for " + settings.knockbackResistanceSeconds() + " seconds!");
             }
             case LIGHT_FEET -> {
                 lightFeetUntil.put(

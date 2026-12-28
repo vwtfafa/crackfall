@@ -23,6 +23,7 @@ public record GameSettings(
         int powerUpMaxActive,
         int lightFeetSeconds,
         int extraIceBalls,
+        int knockbackResistanceSeconds,
         boolean simulatedBreaking,
         int simulatedBreakDelayTicks,
         boolean debug) {
@@ -50,6 +51,7 @@ public record GameSettings(
                 Math.max(1, plugin.getConfig().getInt("powerup-max-active", 3)),
                 Math.max(1, plugin.getConfig().getInt("light-feet-seconds", 5)),
                 Math.max(1, plugin.getConfig().getInt("extra-ice-balls", 8)),
+                Math.max(1, plugin.getConfig().getInt("knockback-resistance-seconds", 8)),
                 plugin.getConfig().getBoolean("simulated-breaking", false),
                 Math.max(1, plugin.getConfig().getInt("simulated-break-delay-ticks", 40)),
                 plugin.getConfig().getBoolean("debug", false));

@@ -398,6 +398,7 @@ public final class Game {
             return;
         }
         broadcast(player.getName() + " was eliminated (" + reason + ").");
+        powerUpManager.clearEffects(player);
         player.setGameMode(GameMode.SPECTATOR);
         player.sendMessage("You are now spectating. The round continues without you.");
         if (alive.size() <= 1) {
@@ -475,6 +476,7 @@ public final class Game {
             return;
         }
         boolean wasAlive = alive.remove(uuid);
+        powerUpManager.clearEffects(player);
         PlayerSession session = sessions.remove(uuid);
         sessionNames.remove(uuid);
         if (session != null) {
@@ -535,6 +537,7 @@ public final class Game {
             return;
         }
         if (alive.remove(player.getUniqueId())) {
+            powerUpManager.clearEffects(player);
             broadcast(player.getName() + " was eliminated.");
             if (alive.size() <= 1) {
                 finishRound();

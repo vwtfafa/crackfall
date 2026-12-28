@@ -34,6 +34,8 @@ powerup-interval-seconds: 20
 powerup-max-active: 3
 light-feet-seconds: 5
 extra-ice-balls: 8
+# Seconds of 75% knockback resistance granted by the "Standhaft" power-up.
+knockback-resistance-seconds: 8
 
 # Legacy simulated floor breaking. On Paper 26.4.1 vanilla Brittle Ice is used,
 # so keep this off.
