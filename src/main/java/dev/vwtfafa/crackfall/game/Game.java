@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -60,6 +61,8 @@ public final class Game {
     private final Map<UUID, String> eliminationReasons = new HashMap<>();
     private final Map<UUID, Long> survivalTicks = new HashMap<>();
     private final NamespacedKey compassKey;
+    private final BossBar bossBar =
+            BossBar.bossBar(Component.empty(), 1.0f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
     private State state = State.WAITING;
     private @Nullable Arena arena;
     private @Nullable BukkitTask countdownTask;
@@ -178,6 +181,7 @@ public final class Game {
         }
         cancelCountdown();
         state = State.WAITING;
+        hideBossBarFromAll();
         broadcast("game.round-stopped");
         restoreParticipants(false);
         arena = null;
@@ -307,6 +311,7 @@ public final class Game {
         debug("countdown started: force=" + force + " seconds=" + countdownSecondsLeft + " participants="
                 + participants.size());
         broadcast("game.countdown-started", "seconds", String.valueOf(countdownSecondsLeft));
+        updateBossBar();
         if (countdownSecondsLeft <= 0) {
             beginRound();
             return;
@@ -338,6 +343,7 @@ public final class Game {
         if (countdownSecondsLeft <= 10 || countdownSecondsLeft % 10 == 0) {
             broadcast("game.countdown-tick", "seconds", String.valueOf(countdownSecondsLeft));
         }
+        updateBossBar();
     }
 
     private void cancelCountdown() {
@@ -411,6 +417,7 @@ public final class Game {
         }
         broadcast("game.floor-cracks");
         refreshTabNames();
+        updateBossBar();
         gameTask = Bukkit.getScheduler().runTaskTimer(plugin, this::gameTick, 1L, 1L);
     }
 
@@ -544,6 +551,85 @@ public final class Game {
             hunterSpawner.tick(elapsedTicks, arena);
         }
         powerUpManager.tick(elapsedTicks, arena, alive);
+        if (elapsedTicks % 10 == 0) {
+            updateBossBar();
+        }
+    }
+
+    private void updateBossBar() {
+        if (state == State.COUNTDOWN && settings.countdownSeconds() > 0) {
+            float progress = Math.max(0.0f, Math.min(1.0f, countdownSecondsLeft / (float) settings.countdownSeconds()));
+            bossBar.name(messages.get("bossbar.countdown", "seconds", String.valueOf(countdownSecondsLeft)));
+            bossBar.progress(progress);
+            bossBar.color(BossBar.Color.YELLOW);
+        } else if (state == State.RUNNING) {
+            long elapsedSeconds = elapsedTicks / 20L;
+            long remainingSeconds = Math.max(0L, settings.roundMaxSeconds() - elapsedSeconds);
+            float progress = settings.roundMaxSeconds() > 0
+                    ? Math.max(0.0f, Math.min(1.0f, remainingSeconds / (float) settings.roundMaxSeconds()))
+                    : 1.0f;
+            List<Component> parts = new ArrayList<>();
+            parts.add(messages.get("bossbar.time", "time", formatDuration(remainingSeconds)));
+            parts.add(messages.get("bossbar.alive", "alive", String.valueOf(alive.size())));
+            parts.add(messages.get("bossbar.kill-height", "y", String.valueOf(currentKillHeight)));
+            int hunterWave = settings.huntersFor(participants.size());
+            if (!huntersSpawned && hunterWave > 0) {
+                long secondsUntil = Math.max(0L, settings.hunterDelaySeconds() - elapsedSeconds);
+                parts.add(messages.get("bossbar.hunters-soon", "seconds", String.valueOf(secondsUntil)));
+            } else if (hunterWave > 0) {
+                parts.add(messages.get("bossbar.hunters-active", "count", String.valueOf(hunterSpawner.activeCount())));
+            } else {
+                parts.add(messages.get("bossbar.no-hunters"));
+            }
+            bossBar.name(joinParts(parts));
+            bossBar.progress(progress);
+            bossBar.color(alive.size() <= 2 ? BossBar.Color.RED : BossBar.Color.BLUE);
+        } else {
+            return;
+        }
+        showBossBarToViewers();
+    }
+
+    private void showBossBarToViewers() {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                player.showBossBar(bossBar);
+            }
+        }
+        for (UUID uuid : externalSpectators) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                player.showBossBar(bossBar);
+            }
+        }
+    }
+
+    private Component joinParts(List<Component> parts) {
+        Component result = Component.empty();
+        Component separator = messages.get("bossbar.separator");
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) {
+                result = result.append(separator);
+            }
+            result = result.append(parts.get(i));
+        }
+        return result;
+    }
+
+    private void hideBossBarFromAll() {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                player.hideBossBar(bossBar);
+            }
+        }
+        for (UUID uuid : externalSpectators) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                player.hideBossBar(bossBar);
+            }
+        }
     }
 
     private void eliminate(Player player, String reasonKey) {
@@ -556,6 +642,7 @@ public final class Game {
         powerUpManager.clearEffects(player);
         refreshTabNames();
         enterSpectator(player);
+        updateBossBar();
         if (alive.size() <= 1) {
             finishRound();
         }
@@ -663,6 +750,7 @@ public final class Game {
         viewSpectatorTarget(viewer, target);
         messages.send(viewer, "command.spectate-switched", "player", target.getName());
         refreshTabNames();
+        updateBossBar();
     }
 
     public void cycleSpectate(Player viewer) {
@@ -730,6 +818,7 @@ public final class Game {
         }
         sendRoundSummaries(stopRequested);
         refreshTabNames();
+        hideBossBarFromAll();
         for (UUID uuid : participants) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline() && player.getGameMode() != GameMode.SPECTATOR) {
@@ -810,6 +899,7 @@ public final class Game {
 
     private void completeReset() {
         debug("completeReset: restoring " + participants.size() + " participant(s)");
+        hideBossBarFromAll();
         state = State.WAITING;
         arena = null;
         alive.clear();
@@ -865,6 +955,7 @@ public final class Game {
         }
         boolean wasAlive = alive.remove(uuid);
         powerUpManager.clearEffects(player);
+        player.hideBossBar(bossBar);
         PlayerSession session = sessions.remove(uuid);
         sessionNames.remove(uuid);
         if (session != null) {
@@ -963,6 +1054,7 @@ public final class Game {
     public void shutdown() {
         cancelCountdown();
         cancelGameTask();
+        hideBossBarFromAll();
         hunterSpawner.removeAll();
         powerUpManager.stop();
         for (UUID uuid : new ArrayList<>(externalSpectators)) {

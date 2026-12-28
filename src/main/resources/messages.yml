@@ -70,6 +70,16 @@ arena:
   too-large: "<red>Arena is too large: <volume> blocks (maximum <maximum>).</red>"
   saved: "<green>Saved arena '<name>' with <blocks> blocks.</green>"
 
+bossbar:
+  countdown: "<yellow>Starting in <seconds>s</yellow>"
+  time: "<aqua>Time <time></aqua>"
+  alive: "<green>Alive <alive></green>"
+  kill-height: "<red>Kill Y=<y></red>"
+  hunters-soon: "<gold>Hunters in <seconds>s</gold>"
+  hunters-active: "<gold>Hunters: <count></gold>"
+  no-hunters: "<gold>No hunters</gold>"
+  separator: "<dark_gray> | </dark_gray>"
+
 powerup:
   item:
     extra-ice-balls: "<aqua>Extra Ice Balls</aqua>"

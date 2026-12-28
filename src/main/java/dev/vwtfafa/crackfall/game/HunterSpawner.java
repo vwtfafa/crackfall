@@ -195,6 +195,10 @@ public final class HunterSpawner implements Listener {
         }
     }
 
+    public int activeCount() {
+        return hunters.size();
+    }
+
     public void removeAll() {
         for (UUID uuid : new ArrayList<>(hunters)) {
             Entity entity = Bukkit.getEntity(uuid);
