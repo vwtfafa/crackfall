@@ -3,6 +3,7 @@ package dev.vwtfafa.crackfall.game;
 import dev.vwtfafa.crackfall.GameSettings;
 import dev.vwtfafa.crackfall.Messages;
 import dev.vwtfafa.crackfall.arena.Arena;
+import dev.vwtfafa.crackfall.arena.ArenaBorder;
 import dev.vwtfafa.crackfall.arena.ArenaManager;
 import dev.vwtfafa.crackfall.stats.StatsManager;
 import java.io.File;
@@ -66,6 +67,7 @@ public final class Game {
     private final StatsManager stats;
     private final HunterSpawner hunterSpawner;
     private final PowerUpManager powerUpManager;
+    private final ArenaBorder arenaBorder;
     private final Set<UUID> participants = new LinkedHashSet<>();
     private final Set<UUID> alive = new LinkedHashSet<>();
     private final Set<UUID> externalSpectators = new LinkedHashSet<>();
@@ -109,7 +111,9 @@ public final class Game {
         this.stats = stats;
         this.hunterSpawner = new HunterSpawner(plugin, this, settings);
         this.powerUpManager = new PowerUpManager(plugin, this, arenaManager, settings, messages);
+        this.arenaBorder = new ArenaBorder(plugin);
         this.compassKey = new NamespacedKey(plugin, "spectate_compass");
+        this.arenaBorder.restoreLeftovers();
         loadSessions();
     }
 
@@ -418,6 +422,7 @@ public final class Game {
             return;
         }
         applyArenaWorldRules(arena);
+        arenaBorder.place(arena, settings);
         state = State.RUNNING;
         alive.clear();
         alive.addAll(participants);
@@ -1062,6 +1067,7 @@ public final class Game {
                 + elapsedTicks);
         cancelGameTask();
         state = State.RESETTING;
+        arenaBorder.clear();
         hunterSpawner.removeAll();
         powerUpManager.stop();
 
@@ -1182,6 +1188,7 @@ public final class Game {
         elapsedTicks = 0;
         forcedWinner = null;
         stopRequested = false;
+        arenaBorder.clear();
         hunterSpawner.removeAll();
         powerUpManager.stop();
         restoreParticipants(true);
@@ -1331,6 +1338,7 @@ public final class Game {
         cancelCountdown();
         cancelGameTask();
         hideBossBarFromAll();
+        arenaBorder.clear();
         hunterSpawner.removeAll();
         powerUpManager.stop();
         for (UUID uuid : new ArrayList<>(externalSpectators)) {

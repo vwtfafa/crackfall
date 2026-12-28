@@ -55,6 +55,16 @@ knockback-resistance-seconds: 8
 simulated-breaking: false
 simulated-break-delay-ticks: 40
 
+# Arena border (Borde) around the top arena platform, so players cannot walk
+# or fall off the edge. Built just outside the arena footprint at round start
+# and removed again when the round ends.
+border-enabled: true
+# Block used for the border (e.g. PACKED_ICE, BLUE_ICE, GLASS or BARRIER for an
+# invisible wall). Only air blocks are replaced.
+border-material: PACKED_ICE
+# Border height in blocks above the top floor layer. 2 blocks cannot be jumped over.
+border-height: 2
+
 # Arena reset
 blocks-per-tick: 500
 maximum-arena-blocks: 1000000

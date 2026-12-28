@@ -31,6 +31,9 @@ public record GameSettings(
         int knockbackResistanceSeconds,
         boolean simulatedBreaking,
         int simulatedBreakDelayTicks,
+        boolean borderEnabled,
+        Material borderMaterial,
+        int borderHeight,
         boolean debug) {
 
     public static GameSettings load(Plugin plugin) {
@@ -64,6 +67,9 @@ public record GameSettings(
                 Math.max(1, plugin.getConfig().getInt("knockback-resistance-seconds", 8)),
                 plugin.getConfig().getBoolean("simulated-breaking", false),
                 Math.max(1, plugin.getConfig().getInt("simulated-break-delay-ticks", 40)),
+                plugin.getConfig().getBoolean("border-enabled", true),
+                material(plugin, "border-material", Material.PACKED_ICE),
+                Math.max(0, plugin.getConfig().getInt("border-height", 2)),
                 plugin.getConfig().getBoolean("debug", false));
     }
 

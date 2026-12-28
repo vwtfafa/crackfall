@@ -46,6 +46,9 @@ and the last player above the kill height wins.
   *Friedlich*, *Jäger-Jäger*, *Underdog*) and leaderboards via `/crackfall top`.
 - **Solo practice** can be enabled with `allow-solo: true` (solo rounds are not
   recorded in stats or medals).
+- **Arena border (Borde)**: a configurable rim around the top platform stops
+  players from walking or falling off the edge (`border-enabled`,
+  `border-material`, `border-height`).
 - Arena worlds get `doMobSpawning` and `mobGriefing` disabled automatically.
 - Every message is configurable in `messages.yml` using MiniMessage.
 
@@ -60,8 +63,9 @@ and the last player above the kill height wins.
 - Admins (`crackfall.admin`): `/crackfall create <name>`, `pos1`, `pos2`, `setspawn [arena]`, `setlobby`, `save`, `reset <arena>`, `start`, `stop`, `status`
 
 Build arenas from **Brittle Ice** layers; hunters spawn as **Frostbites** and players
-throw **Ice Balls**. Timings, counts, hunter scaling, power-up durations, solo mode
-and knockback are configurable in `config.yml`; all texts live in `messages.yml`.
+throw **Ice Balls**. Timings, counts, hunter scaling, power-up durations, solo mode,
+knockback and the top-platform border (Borde) are configurable in `config.yml`; all
+texts live in `messages.yml`.
 
 ## Build
 
