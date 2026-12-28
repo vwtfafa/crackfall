@@ -70,6 +70,12 @@ arena:
   too-large: "<red>Arena is too large: <volume> blocks (maximum <maximum>).</red>"
   saved: "<green>Saved arena '<name>' with <blocks> blocks.</green>"
 
+actionbar:
+  ice-balls: "<aqua>Ice Balls: <amount></aqua>"
+  light-feet: "<green>Light Feet: <seconds>s</green>"
+  standhaft: "<gold>Standhaft: <seconds>s</gold>"
+  separator: "<dark_gray> | </dark_gray>"
+
 bossbar:
   countdown: "<yellow>Starting in <seconds>s</yellow>"
   time: "<aqua>Time <time></aqua>"
@@ -88,8 +94,6 @@ powerup:
   extra-ice-balls: "<green>Power-up: +<amount> <item>!</green>"
   standhaft: "<green>Power-up: Standhaft for <seconds> seconds!</green>"
   light-feet: "<green>Power-up: Light Feet for <seconds> seconds!</green>"
-  actionbar:
-    light-feet: "<aqua>Light Feet: <seconds>s</aqua>"
 
 command:
   only-players: "<red>Only players can use this command.</red>"

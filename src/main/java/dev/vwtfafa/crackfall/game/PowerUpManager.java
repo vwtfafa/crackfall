@@ -107,9 +107,6 @@ public final class PowerUpManager implements Listener {
     public void tick(long elapsedTicks, Arena arena, Set<UUID> alivePlayers) {
         currentTick = elapsedTicks;
         restoreLightFeet(arena, alivePlayers);
-        if (elapsedTicks % 5 == 0) {
-            showLightFeetTimers();
-        }
 
         if (elapsedTicks < nextSpawnTick) {
             return;
@@ -167,22 +164,6 @@ public final class PowerUpManager implements Listener {
                             0.05,
                             0.2,
                             0.0);
-        }
-    }
-
-    private void showLightFeetTimers() {
-        for (Map.Entry<UUID, Long> entry : lightFeetUntilTick.entrySet()) {
-            Player player = Bukkit.getPlayer(entry.getKey());
-            if (player == null || !player.isOnline()) {
-                continue;
-            }
-            long remainingTicks = entry.getValue() - currentTick;
-            if (remainingTicks <= 0) {
-                continue;
-            }
-            double remainingSeconds = Math.ceil(remainingTicks / 2.0) / 10.0;
-            player.sendActionBar(
-                    messages.get("powerup.actionbar.light-feet", "seconds", String.valueOf(remainingSeconds)));
         }
     }
 

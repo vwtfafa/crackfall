@@ -554,6 +554,55 @@ public final class Game {
         if (elapsedTicks % 10 == 0) {
             updateBossBar();
         }
+        if (elapsedTicks % 5 == 0) {
+            updateActionBars();
+        }
+    }
+
+    private void updateActionBars() {
+        if (state != State.RUNNING) {
+            return;
+        }
+        Component separator = messages.get("actionbar.separator");
+        for (UUID uuid : alive) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            List<Component> parts = new ArrayList<>();
+            parts.add(messages.get("actionbar.ice-balls", "amount", String.valueOf(countProjectiles(player))));
+            long lightFeetTicks = powerUpManager.lightFeetRemainingTicks(player);
+            if (lightFeetTicks > 0) {
+                parts.add(messages.get("actionbar.light-feet", "seconds", formatSeconds(lightFeetTicks)));
+            }
+            long standhaftTicks = powerUpManager.standhaftRemainingTicks(player);
+            if (standhaftTicks > 0) {
+                parts.add(messages.get("actionbar.standhaft", "seconds", formatSeconds(standhaftTicks)));
+            }
+            Component line = Component.empty();
+            for (int i = 0; i < parts.size(); i++) {
+                if (i > 0) {
+                    line = line.append(separator);
+                }
+                line = line.append(parts.get(i));
+            }
+            player.sendActionBar(line);
+        }
+    }
+
+    private int countProjectiles(Player player) {
+        int count = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && item.getType() == settings.projectileMaterial()) {
+                count += item.getAmount();
+            }
+        }
+        return count;
+    }
+
+    private static String formatSeconds(long ticks) {
+        double seconds = Math.ceil(ticks / 2.0) / 10.0;
+        return String.valueOf(seconds);
     }
 
     private void updateBossBar() {
@@ -659,6 +708,7 @@ public final class Game {
         if (player.getGameMode() != GameMode.SPECTATOR) {
             player.setGameMode(GameMode.SPECTATOR);
         }
+        player.sendActionBar(Component.empty());
         giveSpectatorCompass(player);
         Player target = findSpectatorTarget(player, null);
         if (target != null) {
