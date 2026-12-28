@@ -1,6 +1,8 @@
 package dev.vwtfafa.crackfall;
 
 import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -23,6 +25,14 @@ public final class Messages {
             plugin.saveResource("messages.yml", false);
         }
         config = YamlConfiguration.loadConfiguration(file);
+        try (var stream = plugin.getResource("messages.yml")) {
+            if (stream != null) {
+                config.setDefaults(
+                        YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8)));
+            }
+        } catch (java.io.IOException exception) {
+            plugin.getLogger().warning("Could not load default messages.yml: " + exception.getMessage());
+        }
     }
 
     public Component get(String key, String... placeholders) {

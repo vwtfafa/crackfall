@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -56,6 +58,7 @@ public final class Game {
     private int nextKillRiseTick;
     private boolean huntersSpawned;
     private boolean babyHuntersSpawned;
+    private boolean stopRequested;
     private @Nullable String forcedWinner;
 
     public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings, Messages messages) {
@@ -94,6 +97,78 @@ public final class Game {
 
     public int getCurrentKillHeight() {
         return currentKillHeight;
+    }
+
+    public long getElapsedTicks() {
+        return elapsedTicks;
+    }
+
+    public void sendStatus(CommandSender sender) {
+        String arenaName = arena == null ? "-" : arena.name();
+        int killHeight = state == State.RUNNING ? currentKillHeight : 0;
+        messages.send(
+                sender,
+                "command.status",
+                "state",
+                state.name().toLowerCase(Locale.ROOT),
+                "arena",
+                arenaName,
+                "players",
+                String.valueOf(participants.size()),
+                "alive",
+                String.valueOf(alive.size()),
+                "kill_height",
+                String.valueOf(killHeight),
+                "time",
+                formatDuration(elapsedTicks / 20L));
+    }
+
+    public void listParticipants(CommandSender sender) {
+        if (participants.isEmpty()) {
+            messages.send(sender, "command.list-empty");
+            return;
+        }
+        messages.send(sender, "command.list-header", "count", String.valueOf(participants.size()));
+        for (UUID uuid : participants) {
+            Player online = Bukkit.getPlayer(uuid);
+            String name = online != null ? online.getName() : sessionNames.getOrDefault(uuid, uuid.toString());
+            String key;
+            if (state == State.RUNNING) {
+                key = alive.contains(uuid) ? "command.list-entry-alive" : "command.list-entry-eliminated";
+            } else {
+                key = "command.list-entry-waiting";
+            }
+            messages.send(sender, key, "player", name);
+        }
+    }
+
+    public static String formatDuration(long totalSeconds) {
+        long seconds = Math.max(0L, totalSeconds);
+        return String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60);
+    }
+
+    public void stopGame(CommandSender sender) {
+        if (state == State.RESETTING) {
+            messages.send(sender, "game.reset-in-progress");
+            return;
+        }
+        if (state == State.RUNNING) {
+            stopRequested = true;
+            finishRound();
+            messages.send(sender, "command.stop-done");
+            return;
+        }
+        if (participants.isEmpty()) {
+            messages.send(sender, "game.nothing-to-stop");
+            return;
+        }
+        cancelCountdown();
+        state = State.WAITING;
+        broadcast("game.round-stopped");
+        restoreParticipants(false);
+        arena = null;
+        debug("stopGame: game stopped by " + sender.getName());
+        messages.send(sender, "command.stop-done");
     }
 
     public List<Player> onlineAlivePlayers() {
@@ -278,6 +353,7 @@ public final class Game {
                 settings.killHeightRiseSeconds() > 0 ? settings.killHeightRiseSeconds() * 20 : Integer.MAX_VALUE;
         huntersSpawned = false;
         babyHuntersSpawned = false;
+        stopRequested = false;
         forcedWinner = null;
         hunterSpawner.removeAll();
         powerUpManager.start();
@@ -482,7 +558,9 @@ public final class Game {
                 winner = player.getName();
             }
         }
-        if (winner != null) {
+        if (stopRequested) {
+            broadcast("game.round-stopped");
+        } else if (winner != null) {
             broadcast("game.winner", "player", winner);
         } else {
             broadcast("game.no-winner");
@@ -512,8 +590,13 @@ public final class Game {
         alive.clear();
         elapsedTicks = 0;
         forcedWinner = null;
+        stopRequested = false;
         hunterSpawner.removeAll();
         powerUpManager.stop();
+        restoreParticipants(true);
+    }
+
+    private void restoreParticipants(boolean notifyRoundFinished) {
         for (UUID uuid : new ArrayList<>(participants)) {
             participants.remove(uuid);
             PlayerSession session = sessions.remove(uuid);
@@ -521,7 +604,9 @@ public final class Game {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && session != null) {
                 session.restore(player);
-                messages.send(player, "game.round-finished");
+                if (notifyRoundFinished) {
+                    messages.send(player, "game.round-finished");
+                }
             }
         }
         saveSessions();

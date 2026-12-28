@@ -5,14 +5,15 @@ import dev.vwtfafa.crackfall.arena.ArenaManager;
 import dev.vwtfafa.crackfall.game.Game;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
 public final class CrackFallCommand implements TabExecutor {
-    private static final List<String> ADMIN_COMMANDS =
-            List.of("create", "pos1", "pos2", "setspawn", "setlobby", "save", "reset", "start");
+    private static final List<String> ADMIN_COMMANDS = List.of(
+            "create", "pos1", "pos2", "setspawn", "setlobby", "save", "reset", "start", "stop", "status", "list");
     private static final List<String> PLAYER_COMMANDS = List.of("join", "leave");
     private final ArenaManager arenas;
     private final Game game;
@@ -26,30 +27,47 @@ public final class CrackFallCommand implements TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!(sender instanceof Player player)) {
-            messages.send(sender, "command.only-players");
-            return true;
-        }
         if (args.length == 0) {
-            sendUsage(player);
+            sendUsage(sender);
             return true;
         }
 
-        String sub = args[0].toLowerCase();
-        if (sub.equals("join")) {
-            game.join(player, args.length >= 2 ? args[1] : null);
-            return true;
-        }
-        if (sub.equals("leave")) {
-            game.leave(player);
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("join") || sub.equals("leave")) {
+            if (!(sender instanceof Player player)) {
+                messages.send(sender, "command.only-players");
+                return true;
+            }
+            if (sub.equals("join")) {
+                game.join(player, args.length >= 2 ? args[1] : null);
+            } else {
+                game.leave(player);
+            }
             return true;
         }
 
-        if (!player.hasPermission("crackfall.admin")) {
-            messages.send(player, "command.need-admin");
+        if (!sender.hasPermission("crackfall.admin")) {
+            messages.send(sender, "command.need-admin");
             return true;
         }
 
+        switch (sub) {
+            case "status" -> game.sendStatus(sender);
+            case "list" -> game.listParticipants(sender);
+            case "stop" -> game.stopGame(sender);
+            case "create", "pos1", "pos2", "setspawn", "setlobby", "save", "reset", "start" -> {
+                if (!(sender instanceof Player player)) {
+                    messages.send(sender, "command.only-players");
+                    return true;
+                }
+                handleAdminPlayer(player, sub, args);
+            }
+            default -> sendUsage(sender);
+        }
+        return true;
+    }
+
+    private void handleAdminPlayer(Player player, String sub, String[] args) {
         switch (sub) {
             case "create" -> {
                 if (args.length != 2) {
@@ -77,14 +95,13 @@ public final class CrackFallCommand implements TabExecutor {
             case "start" -> game.requestStart(player);
             default -> sendUsage(player);
         }
-        return true;
     }
 
-    private void sendUsage(Player player) {
-        if (player.hasPermission("crackfall.admin")) {
-            messages.send(player, "command.usage.admin");
+    private void sendUsage(CommandSender sender) {
+        if (sender.hasPermission("crackfall.admin")) {
+            messages.send(sender, "command.usage.admin");
         } else {
-            messages.send(player, "command.usage.player");
+            messages.send(sender, "command.usage.player");
         }
     }
 
@@ -108,9 +125,9 @@ public final class CrackFallCommand implements TabExecutor {
     }
 
     private List<String> filter(List<String> options, String prefix) {
-        String lower = prefix.toLowerCase();
+        String lower = prefix.toLowerCase(Locale.ROOT);
         return options.stream()
-                .filter(option -> option.toLowerCase().startsWith(lower))
+                .filter(option -> option.toLowerCase(Locale.ROOT).startsWith(lower))
                 .sorted()
                 .toList();
     }
