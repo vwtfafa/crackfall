@@ -1,0 +1,44 @@
+# CrackFall configuration
+
+# floor-material: block the arena floor is built from (Paper 26.4.1: BRITTLE_ICE).
+floor-material: BRITTLE_ICE
+# projectile: item players throw as Ice Balls (Paper 26.4.1: ICE_BALL).
+projectile: ICE_BALL
+# hunter-type: entity spawned as hunter (Paper 26.4.1: FROSTBITE).
+hunter-type: FROSTBITE
+
+# Seconds after the round starts before the hunters spawn.
+hunter-delay: 60
+# Number of hunters spawned per round.
+hunter-count: 2
+
+# Game rules
+min-players: 2
+countdown-seconds: 10
+round-max-seconds: 300
+# Players below arena min Y minus this offset are eliminated.
+kill-height-offset: 3
+# Every this many seconds the kill height rises by one block. 0 disables it.
+kill-height-rise-seconds: 45
+
+# Ice Ball item count given at round start.
+ice-balls-per-player: 16
+# Horizontal knockback applied when an Ice Ball hits a living entity.
+ice-ball-knockback: 1.25
+# Velocity multiplier for launched Ice Balls.
+ice-ball-speed: 1.6
+
+# Power-ups
+powerup-interval-seconds: 20
+powerup-max-active: 3
+light-feet-seconds: 5
+extra-ice-balls: 8
+
+# Legacy simulated floor breaking. On Paper 26.4.1 vanilla Brittle Ice is used,
+# so keep this off.
+simulated-breaking: false
+simulated-break-delay-ticks: 40
+
+# Arena reset
+blocks-per-tick: 500
+maximum-arena-blocks: 1000000

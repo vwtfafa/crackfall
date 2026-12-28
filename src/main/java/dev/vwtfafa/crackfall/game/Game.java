@@ -1,0 +1,641 @@
+package dev.vwtfafa.crackfall.game;
+
+import dev.vwtfafa.crackfall.GameSettings;
+import dev.vwtfafa.crackfall.arena.Arena;
+import dev.vwtfafa.crackfall.arena.ArenaManager;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
+import org.jspecify.annotations.Nullable;
+
+public final class Game {
+    public enum State {
+        WAITING,
+        COUNTDOWN,
+        RUNNING,
+        RESETTING
+    }
+
+    private final Plugin plugin;
+    private final ArenaManager arenaManager;
+    private final GameSettings settings;
+    private final HunterSpawner hunterSpawner;
+    private final PowerUpManager powerUpManager;
+    private final Set<UUID> participants = new LinkedHashSet<>();
+    private final Set<UUID> alive = new LinkedHashSet<>();
+    private final Map<UUID, PlayerSession> sessions = new HashMap<>();
+    private final Map<UUID, String> sessionNames = new HashMap<>();
+    private State state = State.WAITING;
+    private @Nullable Arena arena;
+    private @Nullable BukkitTask countdownTask;
+    private @Nullable BukkitTask gameTask;
+    private int countdownSecondsLeft;
+    private boolean forcedStart;
+    private long elapsedTicks;
+    private int currentKillHeight;
+    private int nextKillRiseTick;
+    private boolean huntersSpawned;
+    private @Nullable String forcedWinner;
+
+    public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings) {
+        this.plugin = plugin;
+        this.arenaManager = arenaManager;
+        this.settings = settings;
+        this.hunterSpawner = new HunterSpawner(plugin, this, settings);
+        this.powerUpManager = new PowerUpManager(plugin, this, arenaManager, settings);
+        loadSessions();
+    }
+
+    public HunterSpawner hunterSpawner() {
+        return hunterSpawner;
+    }
+
+    public PowerUpManager powerUpManager() {
+        return powerUpManager;
+    }
+
+    public State getState() {
+        return state;
+    }
+
+    public @Nullable Arena getArena() {
+        return arena;
+    }
+
+    public boolean isParticipant(Player player) {
+        return participants.contains(player.getUniqueId());
+    }
+
+    public boolean isAlive(Player player) {
+        return alive.contains(player.getUniqueId());
+    }
+
+    public List<Player> onlineAlivePlayers() {
+        List<Player> players = new ArrayList<>();
+        for (UUID uuid : alive) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                players.add(player);
+            }
+        }
+        return players;
+    }
+
+    public void join(Player player, @Nullable String arenaName) {
+        if (state == State.RESETTING) {
+            player.sendMessage("The arena is resetting, please try again in a moment.");
+            return;
+        }
+        if (state == State.RUNNING) {
+            player.sendMessage("A CrackFall round is already running. Please wait for the next round.");
+            return;
+        }
+        if (participants.contains(player.getUniqueId())) {
+            player.sendMessage("You are already in the CrackFall game.");
+            return;
+        }
+
+        if (arena == null) {
+            Arena selected = null;
+            if (arenaName != null) {
+                selected = arenaManager.getArena(arenaName);
+            } else if (arenaManager.arenaNames().size() == 1) {
+                selected = arenaManager.getArena(
+                        arenaManager.arenaNames().iterator().next());
+            }
+            if (selected == null) {
+                if (arenaName != null) {
+                    player.sendMessage("Unknown arena '" + arenaName + "'.");
+                } else if (arenaManager.arenaNames().isEmpty()) {
+                    player.sendMessage("No CrackFall arenas are configured yet.");
+                } else {
+                    player.sendMessage("Please choose an arena: /crackfall join <arena>");
+                }
+                return;
+            }
+            if (Bukkit.getWorld(selected.worldName()) == null) {
+                player.sendMessage("Arena '" + selected.name() + "' is in a world that is not loaded.");
+                return;
+            }
+            arena = selected;
+        } else if (arenaName != null && !arena.name().equalsIgnoreCase(arenaName)) {
+            player.sendMessage("The current game is running on arena '" + arena.name() + "'.");
+            return;
+        }
+
+        sessions.put(player.getUniqueId(), PlayerSession.capture(player));
+        sessionNames.put(player.getUniqueId(), player.getName());
+        saveSessions();
+        participants.add(player.getUniqueId());
+        Location waitingSpot = arenaManager.getLobby();
+        if (waitingSpot == null || waitingSpot.getWorld() == null) {
+            World world = Bukkit.getWorld(arena.worldName());
+            waitingSpot = world == null ? null : arena.effectiveSpawn(world);
+        }
+        if (waitingSpot != null) {
+            resetPlayerForGame(player, waitingSpot);
+        }
+        broadcast(player.getName() + " joined CrackFall (" + participants.size() + "/" + settings.minPlayers()
+                + " required).");
+
+        if (state == State.WAITING && participants.size() >= settings.minPlayers()) {
+            startCountdown(false);
+        }
+    }
+
+    public void requestStart(Player sender) {
+        if (state == State.RUNNING || state == State.RESETTING) {
+            sender.sendMessage("A CrackFall round is already in progress.");
+            return;
+        }
+        if (state == State.COUNTDOWN) {
+            sender.sendMessage("The countdown is already running.");
+            return;
+        }
+        if (arena == null || participants.isEmpty()) {
+            sender.sendMessage("No players have joined a CrackFall game yet.");
+            return;
+        }
+        startCountdown(true);
+    }
+
+    private void startCountdown(boolean force) {
+        state = State.COUNTDOWN;
+        forcedStart = force;
+        countdownSecondsLeft = settings.countdownSeconds();
+        broadcast("Round starts in " + countdownSecondsLeft + " seconds!");
+        if (countdownSecondsLeft <= 0) {
+            beginRound();
+            return;
+        }
+        countdownTask = Bukkit.getScheduler().runTaskTimer(plugin, this::countdownTick, 20L, 20L);
+    }
+
+    private void countdownTick() {
+        if (state != State.COUNTDOWN) {
+            cancelCountdown();
+            return;
+        }
+        if (!forcedStart && participants.size() < settings.minPlayers()) {
+            cancelCountdown();
+            state = State.WAITING;
+            broadcast("Countdown cancelled: not enough players.");
+            if (participants.isEmpty()) {
+                arena = null;
+            }
+            return;
+        }
+        countdownSecondsLeft--;
+        if (countdownSecondsLeft <= 0) {
+            cancelCountdown();
+            beginRound();
+            return;
+        }
+        if (countdownSecondsLeft <= 10 || countdownSecondsLeft % 10 == 0) {
+            broadcast("Starting in " + countdownSecondsLeft + "...");
+        }
+    }
+
+    private void cancelCountdown() {
+        if (countdownTask != null) {
+            countdownTask.cancel();
+            countdownTask = null;
+        }
+    }
+
+    private void beginRound() {
+        if (arena == null) {
+            return;
+        }
+        World world = Bukkit.getWorld(arena.worldName());
+        if (world == null) {
+            broadcast("Arena world is not loaded, cancelling round.");
+            state = State.WAITING;
+            return;
+        }
+        state = State.RUNNING;
+        alive.clear();
+        alive.addAll(participants);
+        elapsedTicks = 0;
+        currentKillHeight = arena.minY() - settings.killHeightOffset();
+        nextKillRiseTick =
+                settings.killHeightRiseSeconds() > 0 ? settings.killHeightRiseSeconds() * 20 : Integer.MAX_VALUE;
+        huntersSpawned = false;
+        forcedWinner = null;
+        hunterSpawner.removeAll();
+        powerUpManager.start(arena);
+
+        int index = 0;
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            Location spawn = spawnSpot(arena, world, index++);
+            resetPlayerForGame(player, spawn);
+            player.getInventory()
+                    .setItem(0, new ItemStack(settings.projectileMaterial(), settings.iceBallsPerPlayer()));
+            player.sendMessage("CrackFall started! You have " + settings.iceBallsPerPlayer() + " "
+                    + settings.projectileMaterial().name().toLowerCase().replace('_', ' ')
+                    + "s. Last player standing wins!");
+            if (settings.hunterCount() > 0) {
+                player.sendMessage("Hunters arrive in " + settings.hunterDelaySeconds() + " seconds.");
+            }
+        }
+        broadcast("The floor cracks under your feet. Good luck!");
+        gameTask = Bukkit.getScheduler().runTaskTimer(plugin, this::gameTick, 1L, 1L);
+    }
+
+    private Location spawnSpot(Arena arena, World world, int index) {
+        Location base = arena.effectiveSpawn(world);
+        int[][] offsets = {
+            {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1},
+            {-1, -1}, {1, -1}, {-1, 1}, {2, 0}, {-2, 0}, {0, 2}
+        };
+        int[] offset = offsets[index % offsets.length];
+        Location candidate = base.clone().add(offset[0], 0, offset[1]);
+        if (isSafeStandingSpot(candidate)) {
+            return candidate;
+        }
+        return base;
+    }
+
+    private boolean isSafeStandingSpot(Location location) {
+        World world = location.getWorld();
+        if (world == null) {
+            return false;
+        }
+        Location feet = location.clone();
+        int blockY = feet.getBlockY();
+        boolean ground = !world.getBlockAt(feet.getBlockX(), blockY - 1, feet.getBlockZ())
+                .getType()
+                .isAir();
+        boolean feetFree = world.getBlockAt(feet.getBlockX(), blockY, feet.getBlockZ())
+                .getType()
+                .isAir();
+        boolean headFree = world.getBlockAt(feet.getBlockX(), blockY + 1, feet.getBlockZ())
+                .getType()
+                .isAir();
+        return ground && feetFree && headFree;
+    }
+
+    private void resetPlayerForGame(Player player, Location location) {
+        player.setGameMode(GameMode.ADVENTURE);
+        player.teleport(location);
+        player.getInventory().clear();
+        player.clearActivePotionEffects();
+        player.setFireTicks(0);
+        player.setFallDistance(0.0f);
+        AttributeInstance maxHealth = player.getAttribute(Attribute.MAX_HEALTH);
+        double health = maxHealth == null ? 20.0 : maxHealth.getValue();
+        player.setHealth(health);
+        player.setFoodLevel(20);
+        player.setSaturation(20.0f);
+        player.setExp(0.0f);
+        player.setLevel(0);
+    }
+
+    private void gameTick() {
+        if (state != State.RUNNING || arena == null) {
+            cancelGameTask();
+            return;
+        }
+        elapsedTicks++;
+
+        for (UUID uuid : new ArrayList<>(alive)) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                alive.remove(uuid);
+                continue;
+            }
+            if (player.getLocation().getY() < currentKillHeight) {
+                eliminate(player, "fell below the arena");
+                if (state != State.RUNNING) {
+                    return;
+                }
+            }
+        }
+        if (alive.size() <= 1) {
+            finishRound();
+            return;
+        }
+
+        long maxTicks = settings.roundMaxSeconds() * 20L;
+        if (elapsedTicks >= maxTicks) {
+            Player highest = null;
+            for (UUID uuid : alive) {
+                Player player = Bukkit.getPlayer(uuid);
+                if (player != null && player.isOnline()) {
+                    if (highest == null
+                            || player.getLocation().getY()
+                                    > highest.getLocation().getY()) {
+                        highest = player;
+                    }
+                }
+            }
+            forcedWinner = highest == null ? null : highest.getName();
+            broadcast("Time is up!");
+            finishRound();
+            return;
+        }
+
+        if (elapsedTicks >= nextKillRiseTick) {
+            if (currentKillHeight < arena.maxY()) {
+                currentKillHeight++;
+                broadcast("The kill height is rising! Stay above Y=" + currentKillHeight + ".");
+            }
+            nextKillRiseTick = settings.killHeightRiseSeconds() > 0
+                    ? (int) elapsedTicks + settings.killHeightRiseSeconds() * 20
+                    : Integer.MAX_VALUE;
+        }
+
+        if (!huntersSpawned && settings.hunterCount() > 0 && elapsedTicks >= settings.hunterDelaySeconds() * 20L) {
+            huntersSpawned = true;
+            hunterSpawner.spawn(arena, settings.hunterCount());
+            broadcast(settings.hunterType().name() + " hunters have entered the arena!");
+        }
+        if (elapsedTicks % 20 == 0) {
+            hunterSpawner.ensureTargets();
+        }
+        powerUpManager.tick(elapsedTicks, arena, alive);
+    }
+
+    private void eliminate(Player player, String reason) {
+        if (!alive.remove(player.getUniqueId())) {
+            return;
+        }
+        broadcast(player.getName() + " was eliminated (" + reason + ").");
+        player.setGameMode(GameMode.SPECTATOR);
+        player.sendMessage("You are now spectating. The round continues without you.");
+        if (alive.size() <= 1) {
+            finishRound();
+        }
+    }
+
+    private void finishRound() {
+        if (state != State.RUNNING) {
+            return;
+        }
+        cancelGameTask();
+        state = State.RESETTING;
+        hunterSpawner.removeAll();
+        powerUpManager.stop();
+
+        String winner = forcedWinner;
+        if (winner == null && alive.size() == 1) {
+            Player player = Bukkit.getPlayer(alive.iterator().next());
+            if (player != null) {
+                winner = player.getName();
+            }
+        }
+        if (winner != null) {
+            broadcast(winner + " wins the CrackFall round!");
+        } else {
+            broadcast("No winner this round.");
+        }
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline() && player.getGameMode() != GameMode.SPECTATOR) {
+                player.setGameMode(GameMode.SPECTATOR);
+            }
+        }
+        if (arena == null) {
+            completeReset();
+            return;
+        }
+        try {
+            arenaManager.reset(arena.name(), this::completeReset);
+        } catch (IllegalArgumentException exception) {
+            plugin.getLogger().severe("Could not reset CrackFall arena: " + exception.getMessage());
+            completeReset();
+        }
+    }
+
+    private void completeReset() {
+        state = State.WAITING;
+        arena = null;
+        alive.clear();
+        elapsedTicks = 0;
+        forcedWinner = null;
+        hunterSpawner.removeAll();
+        powerUpManager.stop();
+        for (UUID uuid : new ArrayList<>(participants)) {
+            participants.remove(uuid);
+            PlayerSession session = sessions.remove(uuid);
+            sessionNames.remove(uuid);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && session != null) {
+                session.restore(player);
+                player.sendMessage("CrackFall round finished. Arena reset, welcome back!");
+            }
+        }
+        saveSessions();
+    }
+
+    public void leave(Player player) {
+        UUID uuid = player.getUniqueId();
+        if (!participants.remove(uuid)) {
+            player.sendMessage("You are not in a CrackFall game.");
+            return;
+        }
+        boolean wasAlive = alive.remove(uuid);
+        PlayerSession session = sessions.remove(uuid);
+        sessionNames.remove(uuid);
+        if (session != null) {
+            session.restore(player);
+            player.sendMessage("You left CrackFall.");
+        }
+        saveSessions();
+
+        if (state == State.COUNTDOWN && !forcedStart && participants.size() < settings.minPlayers()) {
+            cancelCountdown();
+            state = State.WAITING;
+            broadcast("Countdown cancelled: not enough players.");
+        }
+        if (state == State.RUNNING && wasAlive) {
+            broadcast(player.getName() + " left the round.");
+            if (alive.size() <= 1) {
+                finishRound();
+                return;
+            }
+        }
+        if (state == State.WAITING && participants.isEmpty()) {
+            arena = null;
+        } else if (state == State.COUNTDOWN && participants.isEmpty()) {
+            cancelCountdown();
+            state = State.WAITING;
+            arena = null;
+        }
+    }
+
+    public void handleQuit(Player player) {
+        UUID uuid = player.getUniqueId();
+        if (participants.contains(uuid)) {
+            leave(player);
+        } else if (sessions.containsKey(uuid)) {
+            PlayerSession session = sessions.remove(uuid);
+            sessionNames.remove(uuid);
+            if (session != null) {
+                session.restore(player);
+            }
+            saveSessions();
+        }
+    }
+
+    public void handleJoin(Player player) {
+        UUID uuid = player.getUniqueId();
+        PlayerSession session = sessions.get(uuid);
+        if (session != null && !participants.contains(uuid)) {
+            session.restore(player);
+            sessions.remove(uuid);
+            sessionNames.remove(uuid);
+            saveSessions();
+            player.sendMessage("Your saved CrackFall session was restored.");
+        }
+    }
+
+    public void handleDeath(Player player) {
+        if (!participants.contains(player.getUniqueId()) || state != State.RUNNING) {
+            return;
+        }
+        if (alive.remove(player.getUniqueId())) {
+            broadcast(player.getName() + " was eliminated.");
+            if (alive.size() <= 1) {
+                finishRound();
+            }
+        }
+    }
+
+    public void handleRespawn(Player player) {
+        if (!participants.contains(player.getUniqueId())) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (participants.contains(player.getUniqueId()) && player.isOnline()) {
+                player.setGameMode(GameMode.SPECTATOR);
+            }
+        });
+    }
+
+    public @Nullable Location respawnLocation(Player player) {
+        if (arena == null || !participants.contains(player.getUniqueId())) {
+            return null;
+        }
+        World world = Bukkit.getWorld(arena.worldName());
+        return world == null ? null : arena.effectiveSpawn(world);
+    }
+
+    public void shutdown() {
+        cancelCountdown();
+        cancelGameTask();
+        hunterSpawner.removeAll();
+        powerUpManager.stop();
+        for (UUID uuid : new ArrayList<>(participants)) {
+            ParticipantRestore restore = new ParticipantRestore(uuid);
+            restore.apply();
+        }
+        participants.clear();
+        alive.clear();
+        state = State.WAITING;
+        arena = null;
+        saveSessions();
+    }
+
+    private final class ParticipantRestore {
+        private final UUID uuid;
+
+        private ParticipantRestore(UUID uuid) {
+            this.uuid = uuid;
+        }
+
+        private void apply() {
+            PlayerSession session = sessions.remove(uuid);
+            sessionNames.remove(uuid);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline() && session != null) {
+                session.restore(player);
+            }
+        }
+    }
+
+    private void cancelGameTask() {
+        if (gameTask != null) {
+            gameTask.cancel();
+            gameTask = null;
+        }
+    }
+
+    private void broadcast(String message) {
+        for (UUID uuid : participants) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                player.sendMessage("[CrackFall] " + message);
+            }
+        }
+    }
+
+    private void loadSessions() {
+        File file = sessionsFile();
+        if (!file.exists()) {
+            return;
+        }
+        YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
+        for (String key : config.getKeys(false)) {
+            try {
+                UUID uuid = UUID.fromString(key);
+                ConfigurationSection section = config.getConfigurationSection(key);
+                if (section == null) {
+                    continue;
+                }
+                PlayerSession session = PlayerSession.load(section);
+                if (session != null) {
+                    sessions.put(uuid, session);
+                    sessionNames.put(uuid, section.getString("name", key));
+                }
+            } catch (IllegalArgumentException exception) {
+                plugin.getLogger().warning("Ignoring invalid CrackFall session key: " + key);
+            }
+        }
+    }
+
+    private void saveSessions() {
+        YamlConfiguration config = new YamlConfiguration();
+        for (Map.Entry<UUID, PlayerSession> entry : sessions.entrySet()) {
+            String key = entry.getKey().toString();
+            ConfigurationSection section = config.createSection(key);
+            section.set("name", sessionNames.getOrDefault(entry.getKey(), key));
+            entry.getValue().store(section);
+        }
+        try {
+            File folder = plugin.getDataFolder();
+            if (!folder.exists() && !folder.mkdirs()) {
+                plugin.getLogger().warning("Could not create plugin data folder " + folder);
+            }
+            config.save(sessionsFile());
+        } catch (IOException exception) {
+            plugin.getLogger().severe("Could not save sessions.yml: " + exception.getMessage());
+        }
+    }
+
+    private File sessionsFile() {
+        return new File(plugin.getDataFolder(), "sessions.yml");
+    }
+}

@@ -1,0 +1,19 @@
+[versions]
+paper = "26.4.1.build.93-beta"
+runPaper = "3.1.0"
+resourceFactory = "1.5.0"
+foojay = "1.0.0"
+spotless = "8.12.0"
+palantirJavaFormat = "2.103.0"
+jspecify = "1.0.1"
+
+[libraries]
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+palantir-java-format = { module = "com.palantir.javaformat:palantir-java-format", version.ref = "palantirJavaFormat" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+
+[plugins]
+run-paper = { id = "xyz.jpenilla.run-paper", version.ref = "runPaper" }
+resource-factory = { id = "xyz.jpenilla.resource-factory-bukkit-convention", version.ref = "resourceFactory" }
+foojay = { id = "org.gradle.toolchains.foojay-resolver-convention", version.ref = "foojay" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

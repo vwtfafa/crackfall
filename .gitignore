@@ -1,0 +1,24 @@
+# Gradle / build output
+build/
+.gradle/
+.kotlin/
+out/
+
+# Local Paper test server (run-paper)
+run/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Compiled classes
+*.class
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local JDK / toolchain directories
+.jdks/
+.toolchains/
