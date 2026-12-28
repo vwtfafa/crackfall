@@ -50,8 +50,9 @@ public final class PowerUpManager implements Listener {
     private final NamespacedKey powerUpKey;
     private final NamespacedKey standhaftKey;
     private final Set<UUID> activeItems = new HashSet<>();
-    private final Map<UUID, Long> lightFeetUntil = new HashMap<>();
-    private final Map<UUID, Long> standhaftUntil = new HashMap<>();
+    private final Map<UUID, Long> lightFeetUntilTick = new HashMap<>();
+    private final Map<UUID, Long> standhaftUntilTick = new HashMap<>();
+    private long currentTick;
     private long nextSpawnTick;
 
     public PowerUpManager(Plugin plugin, Game game, ArenaManager arenas, GameSettings settings, Messages messages) {
@@ -64,7 +65,7 @@ public final class PowerUpManager implements Listener {
         this.standhaftKey = new NamespacedKey(plugin, "standhaft");
     }
 
-    public void start(Arena arena) {
+    public void start() {
         stop();
         nextSpawnTick = settings.powerUpIntervalSeconds() * 20L;
     }
@@ -77,19 +78,20 @@ public final class PowerUpManager implements Listener {
             }
         }
         activeItems.clear();
-        lightFeetUntil.clear();
-        for (UUID uuid : new ArrayList<>(standhaftUntil.keySet())) {
+        lightFeetUntilTick.clear();
+        for (UUID uuid : new ArrayList<>(standhaftUntilTick.keySet())) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 removeStandhaft(player);
             }
         }
-        standhaftUntil.clear();
+        standhaftUntilTick.clear();
+        currentTick = 0L;
     }
 
     public void clearEffects(Player player) {
-        lightFeetUntil.remove(player.getUniqueId());
-        if (standhaftUntil.remove(player.getUniqueId()) != null) {
+        lightFeetUntilTick.remove(player.getUniqueId());
+        if (standhaftUntilTick.remove(player.getUniqueId()) != null) {
             removeStandhaft(player);
         }
     }
@@ -103,6 +105,7 @@ public final class PowerUpManager implements Listener {
     }
 
     public void tick(long elapsedTicks, Arena arena, Set<UUID> alivePlayers) {
+        currentTick = elapsedTicks;
         restoreLightFeet(arena, alivePlayers);
         if (elapsedTicks % 5 == 0) {
             showLightFeetTimers();
@@ -122,19 +125,18 @@ public final class PowerUpManager implements Listener {
     }
 
     private void restoreLightFeet(Arena arena, Set<UUID> alivePlayers) {
-        long now = System.currentTimeMillis();
-        lightFeetUntil.entrySet().removeIf(entry -> entry.getValue() <= now);
-        for (Map.Entry<UUID, Long> entry : new ArrayList<>(standhaftUntil.entrySet())) {
-            if (entry.getValue() > now) {
+        lightFeetUntilTick.entrySet().removeIf(entry -> entry.getValue() <= currentTick);
+        for (Map.Entry<UUID, Long> entry : new ArrayList<>(standhaftUntilTick.entrySet())) {
+            if (entry.getValue() > currentTick) {
                 continue;
             }
-            standhaftUntil.remove(entry.getKey());
+            standhaftUntilTick.remove(entry.getKey());
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null) {
                 removeStandhaft(player);
             }
         }
-        for (UUID uuid : new HashSet<>(lightFeetUntil.keySet())) {
+        for (UUID uuid : new HashSet<>(lightFeetUntilTick.keySet())) {
             if (!alivePlayers.contains(uuid)) {
                 continue;
             }
@@ -169,30 +171,29 @@ public final class PowerUpManager implements Listener {
     }
 
     private void showLightFeetTimers() {
-        long now = System.currentTimeMillis();
-        for (Map.Entry<UUID, Long> entry : lightFeetUntil.entrySet()) {
+        for (Map.Entry<UUID, Long> entry : lightFeetUntilTick.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player == null || !player.isOnline()) {
                 continue;
             }
-            long remainingMillis = entry.getValue() - now;
-            if (remainingMillis <= 0) {
+            long remainingTicks = entry.getValue() - currentTick;
+            if (remainingTicks <= 0) {
                 continue;
             }
-            double remainingSeconds = Math.ceil(remainingMillis / 100.0) / 10.0;
+            double remainingSeconds = Math.ceil(remainingTicks / 2.0) / 10.0;
             player.sendActionBar(
                     messages.get("powerup.actionbar.light-feet", "seconds", String.valueOf(remainingSeconds)));
         }
     }
 
-    public long lightFeetRemainingMillis(Player player) {
-        Long until = lightFeetUntil.get(player.getUniqueId());
-        return until == null ? 0L : Math.max(0L, until - System.currentTimeMillis());
+    public long lightFeetRemainingTicks(Player player) {
+        Long until = lightFeetUntilTick.get(player.getUniqueId());
+        return until == null ? 0L : Math.max(0L, until - currentTick);
     }
 
-    public long standhaftRemainingMillis(Player player) {
-        Long until = standhaftUntil.get(player.getUniqueId());
-        return until == null ? 0L : Math.max(0L, until - System.currentTimeMillis());
+    public long standhaftRemainingTicks(Player player) {
+        Long until = standhaftUntilTick.get(player.getUniqueId());
+        return until == null ? 0L : Math.max(0L, until - currentTick);
     }
 
     private void spawnPowerUp(Arena arena) {
@@ -243,16 +244,14 @@ public final class PowerUpManager implements Listener {
 
     @EventHandler
     public void onPickup(EntityPickupItemEvent event) {
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-        if (!game.isAlive(player)) {
-            return;
-        }
         ItemStack stack = event.getItem().getItemStack();
         ItemMeta meta = stack.getItemMeta();
         String value = meta.getPersistentDataContainer().get(powerUpKey, PersistentDataType.STRING);
         if (value == null) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player) || !game.isAlive(player)) {
+            event.setCancelled(true);
             return;
         }
         Type type;
@@ -293,22 +292,19 @@ public final class PowerUpManager implements Listener {
                             STANDHAFT_RESISTANCE,
                             org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER));
                 }
-                standhaftUntil.put(
-                        player.getUniqueId(),
-                        System.currentTimeMillis() + settings.knockbackResistanceSeconds() * 1000L);
+                standhaftUntilTick.put(player.getUniqueId(), currentTick + settings.knockbackResistanceSeconds() * 20L);
                 messages.send(
                         player, "powerup.standhaft", "seconds", String.valueOf(settings.knockbackResistanceSeconds()));
             }
             case LIGHT_FEET -> {
-                lightFeetUntil.put(
-                        player.getUniqueId(), System.currentTimeMillis() + settings.lightFeetSeconds() * 1000L);
+                lightFeetUntilTick.put(player.getUniqueId(), currentTick + settings.lightFeetSeconds() * 20L);
                 messages.send(player, "powerup.light-feet", "seconds", String.valueOf(settings.lightFeetSeconds()));
             }
         }
     }
 
     public boolean hasLightFeet(Player player) {
-        Long until = lightFeetUntil.get(player.getUniqueId());
-        return until != null && until > System.currentTimeMillis();
+        Long until = lightFeetUntilTick.get(player.getUniqueId());
+        return until != null && until > currentTick;
     }
 }

@@ -121,18 +121,36 @@ public final class Game {
             return;
         }
 
-        if (arena == null) {
+        if (arenaName != null) {
+            if (arena != null && !arena.name().equalsIgnoreCase(arenaName)) {
+                if (state != State.WAITING) {
+                    messages.send(player, "game.other-arena-active", "arena", arena.name());
+                    return;
+                }
+                // No round is running and no countdown can be active in WAITING,
+                // so the waiting players may switch to a newly requested arena.
+                arena = null;
+            }
+            if (arena == null) {
+                Arena selected = arenaManager.getArena(arenaName);
+                if (selected == null) {
+                    messages.send(player, "game.unknown-arena", "arena", arenaName);
+                    return;
+                }
+                if (Bukkit.getWorld(selected.worldName()) == null) {
+                    messages.send(player, "game.arena-world-unloaded", "arena", selected.name());
+                    return;
+                }
+                arena = selected;
+            }
+        } else if (arena == null) {
             Arena selected = null;
-            if (arenaName != null) {
-                selected = arenaManager.getArena(arenaName);
-            } else if (arenaManager.arenaNames().size() == 1) {
+            if (arenaManager.arenaNames().size() == 1) {
                 selected = arenaManager.getArena(
                         arenaManager.arenaNames().iterator().next());
             }
             if (selected == null) {
-                if (arenaName != null) {
-                    messages.send(player, "game.unknown-arena", "arena", arenaName);
-                } else if (arenaManager.arenaNames().isEmpty()) {
+                if (arenaManager.arenaNames().isEmpty()) {
                     messages.send(player, "game.no-arenas");
                 } else {
                     messages.send(player, "game.choose-arena");
@@ -144,9 +162,6 @@ public final class Game {
                 return;
             }
             arena = selected;
-        } else if (arenaName != null && !arena.name().equalsIgnoreCase(arenaName)) {
-            messages.send(player, "game.other-arena-active", "arena", arena.name());
-            return;
         }
 
         sessions.put(player.getUniqueId(), PlayerSession.capture(player));
@@ -265,7 +280,7 @@ public final class Game {
         babyHuntersSpawned = false;
         forcedWinner = null;
         hunterSpawner.removeAll();
-        powerUpManager.start(arena);
+        powerUpManager.start();
 
         int index = 0;
         for (UUID uuid : participants) {

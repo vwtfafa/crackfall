@@ -79,7 +79,9 @@ public final class CombatListener implements Listener {
         }
         Entity hit = event.getHitEntity();
         if (hit instanceof LivingEntity living) {
-            if (!(living instanceof Player target) || game.isAlive(target)) {
+            boolean targetable = (living instanceof Player target && game.isAlive(target))
+                    || game.hunterSpawner().isHunter(living);
+            if (targetable) {
                 Vector push = projectile.getVelocity().clone();
                 push.setY(0);
                 if (push.lengthSquared() > 0.0001) {
