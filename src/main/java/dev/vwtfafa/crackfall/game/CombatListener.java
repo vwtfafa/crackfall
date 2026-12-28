@@ -65,6 +65,7 @@ public final class CombatListener implements Listener {
         Projectile projectile = player.launchProjectile(projectileClass, direction);
         projectile.setVelocity(direction);
         projectile.getPersistentDataContainer().set(projectileKey, PersistentDataType.STRING, "1");
+        game.recordThrow(player);
         if (player.getGameMode() != GameMode.CREATIVE) {
             item.setAmount(item.getAmount() - 1);
             player.updateInventory();
@@ -82,6 +83,13 @@ public final class CombatListener implements Listener {
             boolean targetable = (living instanceof Player target && game.isAlive(target))
                     || game.hunterSpawner().isHunter(living);
             if (targetable) {
+                if (projectile.getShooter() instanceof Player shooter) {
+                    if (living instanceof Player target) {
+                        game.recordPlayerHit(shooter, target);
+                    } else {
+                        game.recordHunterHit(shooter, living);
+                    }
+                }
                 Vector push = projectile.getVelocity().clone();
                 push.setY(0);
                 if (push.lengthSquared() > 0.0001) {

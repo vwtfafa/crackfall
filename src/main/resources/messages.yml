@@ -35,6 +35,7 @@ game:
   spectating: "<gray>You are now spectating. Use /crackfall spectate [player] to switch.</gray>"
   spectating-alive: "<gray>You are now spectating - <alive> alive. Use /crackfall spectate [player] to switch.</gray>"
   summary: "<gray>Placement: <placement> | Survival: <time> | Fate: <fate></gray>"
+  medal-earned: "<gold>Medal earned: <medal></gold>"
   winner: "<gold><player> wins the CrackFall round!</gold>"
   no-winner: "<yellow>No winner this round.</yellow>"
   round-finished: "<green>CrackFall round finished. Arena reset, welcome back!</green>"
@@ -55,6 +56,13 @@ game:
 
 spectator:
   compass: "<aqua>Spectate next player</aqua>"
+
+medals:
+  untouchable: "<green>Unberührbar</green>"
+  top-floor: "<aqua>Oberste Etage</aqua>"
+  peaceful: "<white>Friedlich</white>"
+  hunter-slayer: "<gold>Jäger-Jäger</gold>"
+  underdog: "<red>Underdog</red>"
 
 arena:
   exists: "<yellow>Arena '<name>' already exists. Use /crackfall setspawn <name> to move its spawn.</yellow>"
@@ -115,7 +123,7 @@ command:
   only-players: "<red>Only players can use this command.</red>"
   need-admin: "<red>You need crackfall.admin.</red>"
   usage:
-    player: "<yellow>Usage: /crackfall join [arena] | /crackfall leave | /crackfall spectate [player]</yellow>"
+    player: "<yellow>Usage: /crackfall join [arena] | /crackfall leave | /crackfall spectate [player] | /crackfall list | /crackfall stats [player] | /crackfall top [category]</yellow>"
     admin: "<yellow>Usage: /crackfall create|pos1|pos2|setspawn|setlobby|save|reset|start|stop|status|list|spectate|stats|top|join|leave</yellow>"
   create-usage: "<yellow>Usage: /crackfall create <name></yellow>"
   reset-usage: "<yellow>Usage: /crackfall reset <name></yellow>"
@@ -128,6 +136,7 @@ command:
   list-empty: "<yellow>No players are in the CrackFall game.</yellow>"
   status: "<aqua>State: <state> | Arena: <arena> | Players: <players> (<alive> alive) | Kill height: Y=<kill_height> | Time: <time></aqua>"
   stats-usage: "<yellow>Usage: /crackfall stats [player]</yellow>"
+  top-usage: "<yellow>Usage: /crackfall top [wins|eliminations|survival|throws|hits]</yellow>"
   stats-unknown: "<red>No stats found for <player>.</red>"
   stats-header: "<aqua>Stats for <player></aqua>"
   stats-line: "<gray>Rounds: <rounds> | Wins: <wins> | Eliminations: <eliminations> | Throws: <throws> | Hits: <hits> | Best survival: <survival></gray>"

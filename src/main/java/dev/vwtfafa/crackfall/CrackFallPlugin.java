@@ -7,6 +7,7 @@ import dev.vwtfafa.crackfall.game.CombatListener;
 import dev.vwtfafa.crackfall.game.FloorBreaker;
 import dev.vwtfafa.crackfall.game.Game;
 import dev.vwtfafa.crackfall.game.GameListener;
+import dev.vwtfafa.crackfall.stats.StatsManager;
 import java.util.Objects;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -16,6 +17,7 @@ public final class CrackFallPlugin extends JavaPlugin {
     private ArenaResetter arenaResetter;
     private Game game;
     private Messages messages;
+    private StatsManager statsManager;
 
     @Override
     public void onEnable() {
@@ -25,7 +27,8 @@ public final class CrackFallPlugin extends JavaPlugin {
         arenaResetter = new ArenaResetter(this);
         arenaManager = new ArenaManager(this, arenaResetter, messages);
         arenaManager.load();
-        game = new Game(this, arenaManager, settings, messages);
+        statsManager = new StatsManager(this);
+        game = new Game(this, arenaManager, settings, messages, statsManager);
         game.hunterSpawner().removeOrphans();
 
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
@@ -52,6 +55,9 @@ public final class CrackFallPlugin extends JavaPlugin {
         }
         if (arenaManager != null) {
             arenaManager.save();
+        }
+        if (statsManager != null) {
+            statsManager.saveIfDirty();
         }
         getLogger().info("CrackFall disabled");
     }

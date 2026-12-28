@@ -141,6 +141,7 @@ public final class HunterSpawner implements Listener {
             }
             boolean baby = entity instanceof org.bukkit.entity.Zombie zombie && zombie.isBaby();
             hunters.remove(uuid);
+            game.notifyHunterFell(entity);
             entity.remove();
             if (settings.hunterRespawnDelaySeconds() > 0) {
                 pendingRespawns.add(

@@ -48,6 +48,14 @@ public final class Messages {
         return Component.textOfChildren(get("prefix"), get(key, placeholders));
     }
 
+    public Component getWithComponent(String key, String placeholder, Component value) {
+        return miniMessage.deserialize(raw(key), Placeholder.component(placeholder, value));
+    }
+
+    public Component chatWithComponent(String key, String placeholder, Component value) {
+        return Component.textOfChildren(get("prefix"), getWithComponent(key, placeholder, value));
+    }
+
     public String plain(String key, String... placeholders) {
         return PlainTextComponentSerializer.plainText().serialize(get(key, placeholders));
     }

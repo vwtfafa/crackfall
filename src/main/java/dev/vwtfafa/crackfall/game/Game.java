@@ -4,6 +4,7 @@ import dev.vwtfafa.crackfall.GameSettings;
 import dev.vwtfafa.crackfall.Messages;
 import dev.vwtfafa.crackfall.arena.Arena;
 import dev.vwtfafa.crackfall.arena.ArenaManager;
+import dev.vwtfafa.crackfall.stats.StatsManager;
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
@@ -55,10 +56,13 @@ public final class Game {
         RESETTING
     }
 
+    private record HitRecord(UUID attacker, long tick) {}
+
     private final Plugin plugin;
     private final ArenaManager arenaManager;
     private final GameSettings settings;
     private final Messages messages;
+    private final StatsManager stats;
     private final HunterSpawner hunterSpawner;
     private final PowerUpManager powerUpManager;
     private final Set<UUID> participants = new LinkedHashSet<>();
@@ -69,6 +73,12 @@ public final class Game {
     private final Map<UUID, Integer> placements = new HashMap<>();
     private final Map<UUID, String> eliminationReasons = new HashMap<>();
     private final Map<UUID, Long> survivalTicks = new HashMap<>();
+    private final Map<UUID, HitRecord> lastHits = new HashMap<>();
+    private final Map<UUID, HitRecord> lastHunterHits = new HashMap<>();
+    private final Set<UUID> hitVictims = new LinkedHashSet<>();
+    private final Set<UUID> threwThisRound = new LinkedHashSet<>();
+    private final Set<UUID> leftTopLayer = new LinkedHashSet<>();
+    private final Set<UUID> stoodOnBottomLayer = new LinkedHashSet<>();
     private final NamespacedKey compassKey;
     private final BossBar bossBar =
             BossBar.bossBar(Component.empty(), 1.0f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
@@ -89,15 +99,21 @@ public final class Game {
     private @Nullable String forcedWinner;
     private final Random random = new Random();
 
-    public Game(Plugin plugin, ArenaManager arenaManager, GameSettings settings, Messages messages) {
+    public Game(
+            Plugin plugin, ArenaManager arenaManager, GameSettings settings, Messages messages, StatsManager stats) {
         this.plugin = plugin;
         this.arenaManager = arenaManager;
         this.settings = settings;
         this.messages = messages;
+        this.stats = stats;
         this.hunterSpawner = new HunterSpawner(plugin, this, settings);
         this.powerUpManager = new PowerUpManager(plugin, this, arenaManager, settings, messages);
         this.compassKey = new NamespacedKey(plugin, "spectate_compass");
         loadSessions();
+    }
+
+    public StatsManager stats() {
+        return stats;
     }
 
     public HunterSpawner hunterSpawner() {
@@ -392,6 +408,12 @@ public final class Game {
         placements.clear();
         eliminationReasons.clear();
         survivalTicks.clear();
+        lastHits.clear();
+        lastHunterHits.clear();
+        hitVictims.clear();
+        threwThisRound.clear();
+        leftTopLayer.clear();
+        stoodOnBottomLayer.clear();
         elapsedTicks = 0;
         currentKillHeight = arena.minY() - settings.killHeightOffset();
         debug("beginRound: arena=" + arena.name() + " alive=" + alive.size() + " killHeight=" + currentKillHeight
@@ -509,6 +531,15 @@ public final class Game {
             if (player == null || !player.isOnline()) {
                 alive.remove(uuid);
                 continue;
+            }
+            int blockY = player.getLocation().getBlockY();
+            if (arena != null) {
+                if (blockY < arena.maxY() + 1) {
+                    leftTopLayer.add(uuid);
+                }
+                if (blockY <= arena.minY() + 1) {
+                    stoodOnBottomLayer.add(uuid);
+                }
             }
             if (player.getLocation().getY() < currentKillHeight) {
                 eliminate(player, "game.elimination.fell");
@@ -771,6 +802,103 @@ public final class Game {
         eliminationReasons.put(uuid, reasonKey);
         survivalTicks.put(uuid, elapsedTicks);
         placements.put(uuid, alive.size() + 1);
+        if ("game.elimination.fell".equals(reasonKey) && participants.size() > 1) {
+            HitRecord hit = lastHits.get(uuid);
+            if (hit != null && elapsedTicks - hit.tick() <= 120L) {
+                stats.addElimination(hit.attacker(), nameOf(hit.attacker()));
+            }
+        }
+    }
+
+    public void recordThrow(Player player) {
+        if (state != State.RUNNING || !alive.contains(player.getUniqueId())) {
+            return;
+        }
+        threwThisRound.add(player.getUniqueId());
+        stats.addThrow(player.getUniqueId(), player.getName());
+    }
+
+    public void recordPlayerHit(Player attacker, Player victim) {
+        if (state != State.RUNNING || !alive.contains(victim.getUniqueId())) {
+            return;
+        }
+        hitVictims.add(victim.getUniqueId());
+        if (attacker.equals(victim) || !alive.contains(attacker.getUniqueId())) {
+            return;
+        }
+        stats.addHit(attacker.getUniqueId(), attacker.getName());
+        lastHits.put(victim.getUniqueId(), new HitRecord(attacker.getUniqueId(), elapsedTicks));
+    }
+
+    public void recordHunterHit(Player attacker, org.bukkit.entity.Entity hunter) {
+        if (state != State.RUNNING || !alive.contains(attacker.getUniqueId())) {
+            return;
+        }
+        lastHunterHits.put(hunter.getUniqueId(), new HitRecord(attacker.getUniqueId(), elapsedTicks));
+    }
+
+    public void notifyHunterFell(org.bukkit.entity.Entity hunter) {
+        HitRecord hit = lastHunterHits.remove(hunter.getUniqueId());
+        if (hit == null || elapsedTicks - hit.tick() > 120L) {
+            return;
+        }
+        if (state != State.RUNNING || participants.size() <= 1) {
+            return;
+        }
+        awardMedal(hit.attacker(), "hunter-slayer");
+    }
+
+    private String nameOf(UUID uuid) {
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) {
+            return online.getName();
+        }
+        return sessionNames.getOrDefault(uuid, uuid.toString());
+    }
+
+    private void awardMedal(UUID uuid, String medalKey) {
+        stats.addMedal(uuid, nameOf(uuid), medalKey);
+        Player player = Bukkit.getPlayer(uuid);
+        if (player != null && player.isOnline()) {
+            messages.send(player, "game.medal-earned", "medal", messages.plain("medals." + medalKey));
+            playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f);
+        }
+    }
+
+    private void recordRoundStats(@Nullable String winner) {
+        if (participants.size() <= 1) {
+            return;
+        }
+        UUID winnerUuid = null;
+        if (winner != null) {
+            for (UUID uuid : participants) {
+                if (nameOf(uuid).equalsIgnoreCase(winner)) {
+                    winnerUuid = uuid;
+                    break;
+                }
+            }
+        }
+        for (UUID uuid : participants) {
+            String name = nameOf(uuid);
+            boolean won = uuid.equals(winnerUuid);
+            long survived = survivalTicks.getOrDefault(uuid, elapsedTicks) / 20L;
+            stats.addRound(uuid, name, won, survived);
+        }
+        if (winnerUuid != null) {
+            if (!hitVictims.contains(winnerUuid)) {
+                awardMedal(winnerUuid, "untouchable");
+            }
+            if (!leftTopLayer.contains(winnerUuid)) {
+                awardMedal(winnerUuid, "top-floor");
+            }
+            if (!threwThisRound.contains(winnerUuid)) {
+                awardMedal(winnerUuid, "peaceful");
+            }
+            if (stoodOnBottomLayer.contains(winnerUuid)) {
+                awardMedal(winnerUuid, "underdog");
+            }
+        }
+        stats.saveIfDirty();
     }
 
     private void enterSpectator(Player player) {
@@ -943,6 +1071,7 @@ public final class Game {
         }
         if (!stopRequested) {
             recordRoundEnd(winner);
+            recordRoundStats(winner);
         }
         sendRoundSummaries(stopRequested);
         refreshTabNames();
@@ -1204,6 +1333,7 @@ public final class Game {
         state = State.WAITING;
         arena = null;
         saveSessions();
+        stats.saveIfDirty();
     }
 
     private final class ParticipantRestore {
