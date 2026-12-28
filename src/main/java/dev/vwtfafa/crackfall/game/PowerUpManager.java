@@ -10,10 +10,13 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -99,6 +102,9 @@ public final class PowerUpManager implements Listener {
 
     public void tick(long elapsedTicks, Arena arena, Set<UUID> alivePlayers) {
         restoreLightFeet(arena, alivePlayers);
+        if (elapsedTicks % 5 == 0) {
+            showLightFeetTimers();
+        }
 
         if (elapsedTicks < nextSpawnTick) {
             return;
@@ -146,7 +152,44 @@ public final class PowerUpManager implements Listener {
                 continue;
             }
             block.setBlockData(settings.floorMaterial().createBlockData(), false);
+            block.getWorld()
+                    .spawnParticle(
+                            Particle.SNOWFLAKE,
+                            block.getX() + 0.5,
+                            block.getY() + 1.0,
+                            block.getZ() + 0.5,
+                            2,
+                            0.2,
+                            0.05,
+                            0.2,
+                            0.0);
         }
+    }
+
+    private void showLightFeetTimers() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, Long> entry : lightFeetUntil.entrySet()) {
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            long remainingMillis = entry.getValue() - now;
+            if (remainingMillis <= 0) {
+                continue;
+            }
+            double remainingSeconds = Math.ceil(remainingMillis / 100.0) / 10.0;
+            player.sendActionBar(Component.text("Light Feet: " + remainingSeconds + "s", NamedTextColor.AQUA));
+        }
+    }
+
+    public long lightFeetRemainingMillis(Player player) {
+        Long until = lightFeetUntil.get(player.getUniqueId());
+        return until == null ? 0L : Math.max(0L, until - System.currentTimeMillis());
+    }
+
+    public long standhaftRemainingMillis(Player player) {
+        Long until = standhaftUntil.get(player.getUniqueId());
+        return until == null ? 0L : Math.max(0L, until - System.currentTimeMillis());
     }
 
     private void spawnPowerUp(Arena arena) {
