@@ -28,6 +28,7 @@ game:
   hunters-arrived: "<red><hunter> hunters have entered the arena!</red>"
   baby-hunters-arrived: "<red>Baby <hunter> hunters have entered the arena!</red>"
   floor-cracks: "<aqua>The floor cracks under your feet. Good luck!</aqua>"
+  solo-practice: "<yellow>Solo practice round - stats and medals are not recorded.</yellow>"
   kill-height-rising: "<red>The kill height is rising! Stay above Y=<y>.</red>"
   time-up: "<gold>Time is up!</gold>"
   eliminated-reason: "<red><player> was eliminated (<reason>).</red>"

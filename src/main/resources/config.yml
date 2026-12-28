@@ -24,6 +24,9 @@ hunter-respawn-delay-seconds: 5
 
 # Game rules
 min-players: 2
+# Allow solo practice rounds (one player can start alone; solo rounds are not
+# recorded in stats or medals).
+allow-solo: false
 countdown-seconds: 10
 round-max-seconds: 300
 # Players below arena min Y minus this offset are eliminated.

@@ -308,10 +308,10 @@ public final class Game {
                 "count",
                 String.valueOf(participants.size()),
                 "required",
-                String.valueOf(settings.minPlayers()));
+                String.valueOf(settings.requiredPlayers()));
         refreshTabNames();
 
-        if (state == State.WAITING && participants.size() >= settings.minPlayers()) {
+        if (state == State.WAITING && participants.size() >= settings.requiredPlayers()) {
             startCountdown(false);
         }
     }
@@ -352,7 +352,7 @@ public final class Game {
             cancelCountdown();
             return;
         }
-        if (!forcedStart && participants.size() < settings.minPlayers()) {
+        if (!forcedStart && participants.size() < settings.requiredPlayers()) {
             cancelCountdown();
             state = State.WAITING;
             broadcast("game.countdown-cancelled");
@@ -463,6 +463,9 @@ public final class Game {
             }
         }
         broadcast("game.floor-cracks");
+        if (participants.size() == 1 && settings.allowSolo()) {
+            broadcast("game.solo-practice");
+        }
         sendTitleToAll(messages.get("title.go"), messages.get("title.go-subtitle"), 0, 20, 10);
         playSoundToAll(Sound.ENTITY_PLAYER_LEVELUP, 1.2f);
         refreshTabNames();
@@ -1223,7 +1226,7 @@ public final class Game {
         saveSessions();
         refreshTabNames();
 
-        if (state == State.COUNTDOWN && !forcedStart && participants.size() < settings.minPlayers()) {
+        if (state == State.COUNTDOWN && !forcedStart && participants.size() < settings.requiredPlayers()) {
             cancelCountdown();
             state = State.WAITING;
             broadcast("game.countdown-cancelled");

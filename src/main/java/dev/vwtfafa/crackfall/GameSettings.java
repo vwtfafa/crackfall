@@ -16,6 +16,7 @@ public record GameSettings(
         int hunterBabyCount,
         int hunterRespawnDelaySeconds,
         int minPlayers,
+        boolean allowSolo,
         int countdownSeconds,
         int roundMaxSeconds,
         int killHeightOffset,
@@ -48,6 +49,7 @@ public record GameSettings(
                 Math.max(0, plugin.getConfig().getInt("hunter-baby-count", 1)),
                 Math.max(0, plugin.getConfig().getInt("hunter-respawn-delay-seconds", 5)),
                 Math.max(1, plugin.getConfig().getInt("min-players", 2)),
+                plugin.getConfig().getBoolean("allow-solo", false),
                 Math.max(0, plugin.getConfig().getInt("countdown-seconds", 10)),
                 Math.max(10, plugin.getConfig().getInt("round-max-seconds", 300)),
                 Math.max(0, plugin.getConfig().getInt("kill-height-offset", 3)),
@@ -63,6 +65,11 @@ public record GameSettings(
                 plugin.getConfig().getBoolean("simulated-breaking", false),
                 Math.max(1, plugin.getConfig().getInt("simulated-break-delay-ticks", 40)),
                 plugin.getConfig().getBoolean("debug", false));
+    }
+
+    /** Minimum players needed to start a regular round (1 when solo practice is enabled). */
+    public int requiredPlayers() {
+        return allowSolo ? 1 : minPlayers;
     }
 
     public int huntersFor(int participants) {
